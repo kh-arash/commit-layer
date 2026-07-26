@@ -1,0 +1,1003 @@
+# CommitLayer implementation plan
+
+Status: **planning gate — implementation not authorized**
+
+Product decision: **CONDITIONAL GO**
+
+Authority: this file is the dependency-ordered roadmap and backlog. Each phase stops for explicit approval.
+
+## Operating protocol
+
+- Execute Phase 0 only after the revised plan is approved; do not begin Phase 1 until Phase 0 produces an approved GO/CONDITIONAL GO.
+- Before implementation, expand only the approved phase into reviewable tasks and reread this plan.
+- After a phase, record exact validation results, metric results, and deviations; update its status; stop.
+- Every phase leaves a runnable or independently reviewable result.
+- Do not pull later infrastructure forward unless a documented phase acceptance risk requires it and the user approves the change.
+- Generality is an architectural constraint until Phase 7 demonstrates cross-vertical reuse.
+
+## Preserved architecture decisions
+
+- Modular monolith; explicit SDK plus API service; no transparent proxy/MCP gateway in the MVP.
+- PostgreSQL is the durable source of truth beginning in Phase 3.
+- PostgreSQL state transitions, outbox, and worker precede Temporal; no RabbitMQ without independent-consumer/fan-out evidence.
+- Deterministic policy is authoritative; LLM output is advisory and cannot authorize, verify, compensate, or sign.
+- Connector authors define explicit semantics; declarations are structurally validated but not assumed semantically proven.
+- Approvals bind to an exact immutable plan/change-set digest.
+- Idempotency plus reconciliation handles timeout after possible external success.
+- No universal rollback; irreversible effects and unknown outcomes are explicit.
+- Property Operations and IT Operations remain outside generic core.
+- Append-only audit and OpenTelemetry integration; CommitLayer is not an observability platform.
+- Connector-specific outcome verification; no magical generalized verifier.
+
+## Cross-phase invariants and metrics
+
+Always assert:
+
+- no irreversible action runs before required gates pass;
+- an approval applies only to the exact digest;
+- one logical action produces at most one confirmed external effect;
+- unknown effects block unsafe dependent actions;
+- VERIFIED requires explicit registered-verifier success;
+- generic core never imports a vertical package.
+
+Measure as capabilities appear:
+
+- safe-plan pass and false-block rates;
+- unnecessary approval, warning, and manual-review rates;
+- median/p95 preflight latency and commit overhead;
+- action/verifier implementation time and policy authoring size/concepts;
+- unknown-effect, reconciliation-success, compensation-success, and verification-failure rates.
+
+Early hypotheses, not promises: all unsafe seeds are detected/contained; at least 95% of safe seeds pass; low-risk/read-only work does not require approval; after Phase 5 a simple action plus verifier takes under one hour for an SDK-aware developer.
+
+## Proposed validation commands
+
+Established only when the relevant phase installs tooling:
+
+```text
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy packages apps demo
+uv run pytest
+uv run python scripts/check_architecture.py
+docker compose -f deploy/compose/compose.yaml config
+```
+
+Frontend commands are added only when a frontend exists. Kubernetes, Temporal, RabbitMQ, and Redis commands are absent from MVP validation.
+
+---
+
+## Phase 0 — Product and competitive validation
+
+Status: [ ] not approved
+
+### Goal
+
+Validate that the whole-plan transaction wedge is not adequately served and decide GO, CONDITIONAL GO, or NO-GO.
+
+### Rationale
+
+Several products claim policy, approvals, source-of-record verification, and signed evidence. Feature-list differentiation is unsafe without hands-on validation.
+
+### Scope
+
+- Interview at least five relevant teams, including two with action-taking agents in or near production.
+- Install/trial or deeply inspect Zroky, Invariant, Daylite, framework-native HITL, and an OPA/workflow combination where access permits.
+- Update the operational matrix with product version, test procedure, observed evidence, source, ambiguity, and access date.
+- Validate the smallest action, verifier, and policy authoring models on paper or throwaway non-production probes.
+- Refine wedge, safe claims, buyer, ROI metric, and explicit kill criteria.
+
+### Non-goals
+
+- Repository scaffold, production code, dependencies, connectors, hosted infrastructure, or Phase 1 execution.
+
+### Expected files/modules
+
+- Updates to existing planning documents only; accepted ADR files and `AGENTS.md` wait for Phase 1 approval.
+
+### Database changes
+
+- None.
+
+### API changes
+
+- None.
+
+### UI changes
+
+- None.
+
+### Security considerations
+
+- Validate that protected credentials/network paths can be withheld from the agent; otherwise label the product advisory.
+- Resolve trusted versus customer-supplied connectors and the early receipt trust boundary.
+
+### Tests and measurements
+
+- Operational competitor matrix; interview synthesis; paper tests for plan mutation and timeout ambiguity.
+- Record time/concepts required to express one action, policy, and verifier with the proposed minimal contracts.
+
+### Validation commands
+
+- Markdown/reference/link review; `git diff --check` only after a repository exists.
+
+### Acceptance criteria
+
+- Two design partners rank cross-action correctness/outcome verification as material and inadequately handled.
+- Hands-on evidence identifies a demonstrable gap or the decision is NO-GO/reposition.
+- Compact action/verifier contracts express the first vertical without property fields in generic types.
+- Safe public claims and kill criteria are explicit.
+
+### Definition of done
+
+- Product owner explicitly approves GO/CONDITIONAL GO/NO-GO and the first implementation phase.
+
+### Risks
+
+- Confirmation bias, inaccessible private editions, aspirational interviewees, and vendor claims mistaken for observed behavior.
+
+### Rollback/recovery
+
+- Stop, narrow to an open connector/verification library, or reposition; no implementation sunk cost.
+
+### Dependencies
+
+- Revised planning package approval.
+
+---
+
+## Phase 1 — Property Operations walking skeleton
+
+Status: [ ] not approved
+
+### Goal
+
+Deliver the smallest end-to-end direct-versus-protected demonstration using a real vertical from the first implementation phase.
+
+### Rationale
+
+Build a thin vertical first, then extract reusable contracts from demonstrated needs. Avoid several phases of speculative generic infrastructure.
+
+### Scope
+
+- Initialize minimal Python workspace, architecture checker, accepted ADRs, and `AGENTS.md`.
+- Implement only `Intent`, `Transaction`, `PlanRevision`, `Action`, `ActionDependency`, `PolicyFinding`, `ChangeSet`, and `AuditEvent`.
+- Use the compact Intent Contract: goal, trusted actor, scope, allowed effects, constraints, required outcomes.
+- Add a deterministic Property Operations seed and in-memory/fake adapter outside generic core.
+- Implement duplicate-work-order walking skeleton: identical faulty plan for direct and protected paths, one or two trusted Python policies, safe proposed update, direct execution, and basic audit timeline/read-only view.
+- Canonicalize and digest intent/plan/change set only as needed for stable comparison; no receipt signing.
+
+### Non-goals
+
+- PostgreSQL, worker/outbox, durable retries, compensation, verification framework, public SDK, LangGraph adapter, polished UI, receipt signature.
+
+### Expected files/modules
+
+```text
+pyproject.toml
+AGENTS.md
+docs/adr/
+packages/core/
+packages/application/
+demo/property-operations/{domain,adapter,scenario}/
+apps/demo_cli/ or minimal read-only web view
+tests/unit/
+tests/e2e/walking_skeleton/
+scripts/check_architecture.py
+```
+
+### Database changes
+
+- None; deterministic in-memory stores only.
+
+### API changes
+
+- Minimal internal command/query interface; an HTTP API is optional and must not expand scope.
+
+### UI changes
+
+- CLI or simple read-only transaction view showing intent, proposed plan, finding, safe change set, audit events, and final state.
+
+### Security considerations
+
+- Trusted actor/authority is not supplied solely by the agent.
+- Server/adapter derives effect meaning; agent cannot relabel a write as read-only.
+- Protected path is the only write path in the protected comparison; direct path is explicitly unsafe/demo-only.
+
+### Tests and measurements
+
+- Safe no-duplicate plans pass; duplicate plans fail or produce a non-silent remediation revision.
+- Direct duplicate creates wrong state despite apparent success; protected path leaves exactly one active work order.
+- Compact intent field-source tests and prohibited transition/DAG tests.
+- Architecture test rejects generic-to-property imports.
+- Report safe pass, false block, warning, and unnecessary approval rates for the small seed corpus.
+
+### Validation commands
+
+- Common Python commands established by this phase plus one documented walking-skeleton command.
+
+### Acceptance criteria
+
+- Same serialized faulty plan drives direct and protected paths.
+- Direct run reports success but produces a duplicate operational effect.
+- Protected run detects conflict, blocks or proposes a safe new revision, displays the safe change set, and produces correct state.
+- At least 95% of seeded safe plans pass as a hypothesis; any miss is analyzed rather than hidden.
+- No property import appears in generic core.
+
+### Definition of done
+
+- A reviewer can run and understand the comparison from a clean checkout; all checks pass; Phase 1 stops for approval.
+
+### Risks
+
+- Demo-specific shortcuts leak into core; walking skeleton masquerades as durable execution; remediation silently mutates a plan.
+
+### Rollback/recovery
+
+- Provisional interfaces are pre-public and may be refactored; keep scenario fixtures as behavioral evidence.
+
+### Dependencies
+
+- Phase 0 approved GO/CONDITIONAL GO.
+
+---
+
+## Phase 2 — Preflight, cross-action policies, and semantic change set
+
+Status: [ ] not approved
+
+### Goal
+
+Turn the walking skeleton into a convincing preview-and-decision demo with measured safety and friction.
+
+### Rationale
+
+The core market proof should exist before durability, compensation, public SDK extraction, or a polished console.
+
+### Scope
+
+- Add current-state snapshots with version/freshness metadata.
+- Generate immutable semantic change sets tied to intent and plan digests.
+- Add duplicate/conflict, stale-resource, target, cross-action, and sequence policies.
+- Add allow/deny/warn/approval-required results and minimal authenticated approval bound to the exact digest.
+- Add human-readable preview for records, communications, financial/irreversible effects, assumptions, and unprojectable fields.
+- Expand the early scenario to duplicate dispatch or stale tenant if needed to demonstrate cross-action/state-backed rules.
+- Instrument preflight and decision-friction metrics.
+
+### Non-goals
+
+- Durable PostgreSQL worker, crash recovery, provider callbacks, compensation, formal verifier SDK, public framework adapters, signed receipts.
+
+### Expected files/modules
+
+```text
+packages/application/{preflight,projection,approval}/
+packages/policy-python/
+demo/property-operations/{policies,snapshots}/
+apps/read_only_transaction_view/
+tests/{policy,preflight,e2e}/
+```
+
+### Database changes
+
+- None required; persistence shapes are exercised in memory before Phase 3 migration design. Optional development storage cannot become the authoritative durable claim.
+
+### API changes
+
+- Provisional create-intent, submit-plan, preflight, get-change-set, approve/reject, and timeline interfaces.
+
+### UI changes
+
+- Minimal read-only transaction preview and approval control; no visual policy builder or broad management console.
+
+### Security considerations
+
+- Approval binds intent, plan, change-set, policy version, approver, and expiry.
+- Any material plan/state/policy change invalidates approval.
+- Policy errors on protected writes fail closed.
+
+### Tests and measurements
+
+- Safe/unsafe policy fixtures; false-block and approval-fatigue corpus.
+- Plan mutation after approval, stale state between preflight/commit, stale tenant, duplicate work order/dispatch, and spending threshold.
+- Measure safe pass, false-block, warning, unnecessary-approval, manual-review, and median/p95 preflight latency.
+
+### Validation commands
+
+- Common Python commands plus one command that produces direct/protected change-set comparison and metric report.
+
+### Acceptance criteria
+
+- A developer/investor can see original intent, full proposed plan, risks, safe change set, exact-digest approval, and corrected outcome.
+- All seeded unsafe Phase 1/2 cases are detected or contained.
+- At least 95% safe-seed pass hypothesis is met or a policy correction plan is accepted.
+- Read-only/low-risk seeds receive no unnecessary approval.
+- Preflight overhead is measured and does not dominate local scenario execution without an explicit explanation.
+
+### Definition of done
+
+- Convincing early demo and friction report are reviewed; provisional contracts remain explicitly non-public; stop for approval.
+
+### Risks
+
+- A system that blocks everything appears safe; projection overstates what can be simulated; approval UI hides exact details.
+
+### Rollback/recovery
+
+- Disable or revise offending policy versions; create new immutable plan/change-set revisions rather than editing approvals.
+
+### Dependencies
+
+- Phase 1 walking skeleton and behavioral fixtures.
+
+---
+
+## Phase 3 — Reliable and idempotent execution
+
+Status: [ ] not approved
+
+### Goal
+
+Persist and execute approved plans safely across retries, concurrency, callbacks, and ambiguous provider outcomes.
+
+### Rationale
+
+Reliable external effects—not policy syntax—are central to the differentiated wedge.
+
+### Scope
+
+- Add FastAPI modular-monolith API, PostgreSQL, SQLAlchemy/Alembic, durable state transitions, audit rows, and optimistic versions.
+- Add PostgreSQL outbox/inbox and polling worker with leases, timeouts, retry classification, and stuck-work detection.
+- Persist attempts and external effects with certainty `confirmed`, `probable`, `absent`, or `unknown`.
+- Add stable logical idempotency keys, duplicate callback handling, and reconcile-before-retry.
+- Implement timeout-after-external-success and worker-crash failure injection through the Property Operations adapter.
+- Recheck state/preconditions at commit and delay unsafe dependent actions when effects are unknown.
+
+### Non-goals
+
+- RabbitMQ, Redis, Temporal, compensation, generalized verification, public connector SDK, public-key receipt signing.
+
+### Expected files/modules
+
+```text
+apps/{api,worker}/
+packages/persistence-postgres/
+packages/application/execution/
+deploy/compose/compose.yaml
+demo/property-operations/network_adapter/
+tests/{migration,integration,reliability}/
+```
+
+### Database changes
+
+- Baseline workspace/actor/intent/transaction/plan/action/dependency/audit tables.
+- Execution attempts, external effects, outbox, callback inbox, lease/due fields, uniqueness and lookup indexes.
+- Only tables used through Phase 3; no compensation/verification/signing tables yet.
+
+### API changes
+
+- Durable intent/transaction/preflight/approval/commit/timeline resources and authenticated connector callbacks.
+- All mutations require idempotency/workspace/expected revision context.
+
+### UI changes
+
+- Existing read-only view shows attempts, effect certainty, retries, and unknown/manual-review state.
+
+### Security considerations
+
+- Opaque credential handles, fixed endpoints, callback signature/freshness/dedup, server-derived workspace.
+- A worker cannot execute a different digest; unknown writes halt unsafe dependents.
+
+### Tests and measurements
+
+- Timeout before and after success; reconciliation finds already-created effect.
+- Same-key retry succeeds safely; different-key retry for the same logical action is rejected.
+- Duplicate callback, stale ETag, two-worker commit, crash before/after provider call and local commit.
+- Unknown external state and illegal dependent irreversible action.
+- Measure commit overhead, unknown-effect percentage, and reconciliation success rate.
+
+### Validation commands
+
+- Common Python/Compose commands, Alembic upgrade/check, separate API/worker failure-injection suite.
+
+### Acceptance criteria
+
+- One logical action produces at most one confirmed external effect under retry/concurrency tests.
+- Timeout-after-success reconciles without blind retry.
+- Unknown outcome enters safe manual review and blocks unsafe dependents.
+- Restarted worker resumes from durable state; duplicate callbacks are harmless.
+
+### Definition of done
+
+- Clean Compose environment reproduces reliability scenarios and metrics; operational recovery is documented; stop for approval.
+
+### Risks
+
+- Homegrown worker grows into a workflow engine; provider offers no reconciliation key/read; polling load becomes excessive.
+
+### Rollback/recovery
+
+- Stop leasing new work, drain/expire leases, retain durable unknown effects for audited manual recovery; outbox boundary permits later broker/Temporal adoption.
+
+### Dependencies
+
+- Phase 2 immutable decisions and provisional adapter behavior.
+
+---
+
+## Phase 4 — Compensation, irreversible effects, verification, and receipt digest
+
+Status: [ ] not approved
+
+### Goal
+
+Contain partial failure, gate irreversible work, verify business outcomes synchronously, and create a hash-linked evidence receipt.
+
+### Rationale
+
+This completes the initial differentiated transaction chain without overstating rollback or overengineering independent signatures.
+
+### Scope
+
+- Add compensation contracts/actions and at least one Property Operations reservation cancellation.
+- Execute compensation in dependency-aware reverse order with current-state preconditions and separate policy decisions.
+- Gate irreversible notification/dispatch until prerequisites are known and approved.
+- Add connector-authored synchronous verifier contracts and explicit verifier success/failure/disagreement.
+- Add canonical event serialization, event hash, previous-event hash, and final transaction digest.
+- Show residual irreversible/unknown effects and audited manual recovery.
+
+### Non-goals
+
+- Universal rollback, asynchronous verifier scheduler unless a concrete demo requires it, Ed25519, offline public verifier, external timestamping/notarization, blockchain.
+
+### Expected files/modules
+
+```text
+packages/application/{compensation,verification,receipt}/
+demo/property-operations/{compensators,verifiers}/
+tests/{compensation,verification,receipt}/
+```
+
+### Database changes
+
+- Compensation, verification, and receipt-digest records; audit previous/event hash fields.
+- No signing-key metadata unless a validated requirement changes the ADR.
+
+### API changes
+
+- Compensation/verification triggers or internal commands, receipt/timeline reads, residual-effect representation.
+
+### UI changes
+
+- Read-only view labels reversible, compensable, irreversible, unknown, compensated, verified, and residual effects.
+
+### Security considerations
+
+- Compensators are not privileged undo shortcuts; they have semantics, preconditions, policy, idempotency, attempts, and verification.
+- Initial digest does not resist an administrator who can replace both database evidence and digest; coverage text says so.
+
+### Tests and measurements
+
+- Partial failure before irreversible action, after compensable action, and after irreversible action.
+- Successful/failed compensation, unsafe compensation race, unknown effect, verifier pass/fail/disagreement/stale evidence.
+- Hash-chain mutation/reorder/truncation and final-digest golden tests.
+- Measure compensation success and verification failure rates.
+
+### Validation commands
+
+- Common suites plus failure scenarios ending VERIFIED, COMPENSATED, and MANUAL_REVIEW; local digest validation rejects mutations.
+
+### Acceptance criteria
+
+- No irreversible action runs before all required gates.
+- Compensation never produces a false “rolled back” claim and exposes residual effects.
+- VERIFIED requires explicit synchronous verifier success.
+- Event mutation breaks hash-chain/final-digest validation.
+- No signing dependency or offline-signature claim appears in the early MVP.
+
+### Definition of done
+
+- Partial-failure demo and receipt coverage limitations are documented and reviewed; stop for approval.
+
+### Risks
+
+- Verifier trusts execute response; unsafe compensator worsens state; digest creates false assurance.
+
+### Rollback/recovery
+
+- Failed/unsafe compensation becomes durable MANUAL_REVIEW; new recovery actions append events rather than editing history.
+
+### Dependencies
+
+- Phase 3 attempt/effect ledger and reliable worker.
+
+---
+
+## Phase 5 — Generalize public platform contracts
+
+Status: [ ] not approved
+
+### Goal
+
+Extract stable Python, connector, action-registration, verifier, and LangGraph contracts from the exercised Property Operations implementation.
+
+### Rationale
+
+Public abstractions should be earned by vertical usage rather than invented in advance.
+
+### Scope
+
+- Inventory provisional interfaces and extract the smallest Python SDK and REST client.
+- Formalize connector/action manifests and `observe`, `project/preflight`, `execute`, `reconcile`, `compensate`, and `verify` hooks only where exercised.
+- Add ergonomic action registration without hiding effect/idempotency/reversibility requirements.
+- Add LangGraph protected-subplan and exact-digest interrupt/resume adapter.
+- Create connector/verifier/policy conformance kit and compatibility/versioning rules.
+- Remove accidental Property Operations leakage and prove the demo depends only on public contracts.
+
+### Non-goals
+
+- TypeScript/.NET SDKs, MCP proxy, broad framework support, connector marketplace, a second full vertical.
+
+### Expected files/modules
+
+```text
+packages/{sdk-python,connector-sdk,adapter-langgraph}/
+examples/{python-direct,langgraph,connector-template}/
+tests/{contract,conformance,architecture}/
+```
+
+### Database changes
+
+- Connector/agent provenance fields only if exercised public contracts require them; no speculative connector registry persistence.
+
+### API changes
+
+- Stabilize existing REST resources and OpenAPI compatibility; avoid new lifecycle endpoints unless conformance exposes a gap.
+
+### UI changes
+
+- None beyond showing framework/connector/version provenance already captured.
+
+### Security considerations
+
+- Agent process lacks protected connector credentials.
+- SDK cannot forge approval, outcome, effect certainty, or receipt digest.
+- Manifests declare semantics but do not prove them; conformance and observed state remain required.
+
+### Tests and measurements
+
+- SDK/OpenAPI contract tests; LangGraph interrupt/resume, duplicate resume, and plan-change invalidation.
+- Connector timeout/idempotency/reconciliation/compensation/verifier conformance.
+- Architecture test confirms no property import in generic packages.
+- Have an SDK-aware developer add one simple action/verifier; record elapsed time, concepts/lines, and friction. Target under one hour is a hypothesis.
+
+### Validation commands
+
+- Common commands plus clean-environment package install and direct/LangGraph/conformance examples.
+
+### Acceptance criteria
+
+- Property demo runs entirely through public contracts with no generic-core edit.
+- Public hook surface contains no unused speculative hook required solely by the original architecture sketch.
+- A simple action/verifier meets or yields a concrete correction to the one-hour friction hypothesis.
+- LangGraph restart/resume cannot duplicate effects or change an approved plan.
+
+### Definition of done
+
+- Public API compatibility policy, quick start, connector guide, and conformance kit are reviewed; stop for approval.
+
+### Risks
+
+- Extraction merely renames demo code; decorator obscures safety metadata; public compatibility freezes a poor shape.
+
+### Rollback/recovery
+
+- Keep pre-1.0 contract versions and explicit deprecation; behavior fixtures protect proven semantics during refactor.
+
+### Dependencies
+
+- Phases 1–4 exercised vertical and reliability behavior.
+
+---
+
+## Phase 6 — Complete Property Operations reference demo
+
+Status: [ ] not approved
+
+### Goal
+
+Deliver the full three-scenario reference benchmark in investor narrative and developer technical modes.
+
+### Rationale
+
+The early demo proves the wedge; the full demo proves failure containment, approvals, compensation, verification, and evidence coherently.
+
+### Scope
+
+- Complete seeded Property Operations API/state, faulty agent, reset/replay, and fault injector.
+- Scenario 1: duplicate work order plus duplicate dispatch.
+- Scenario 2: stale tenant plus incorrect notification.
+- Scenario 3: spending-authority violation plus partial execution failure.
+- Include timeline, semantic change set, findings, exact-digest approval, retries/reconciliation, compensation/residuals, synchronous verification, and final receipt digest.
+- Provide investor narrative mode and developer technical mode using the same serialized plans/results.
+- Report safety, friction, latency, unknown-effect, reconciliation, compensation, and verification metrics.
+
+### Non-goals
+
+- Real property SaaS/payment, production tenant communication, public-key signing, broad console administration.
+
+### Expected files/modules
+
+```text
+demo/property-operations/{api,seed,agent,scenarios,faults}/
+tests/e2e/property_operations/
+examples/receipts/
+docs/demo/
+```
+
+### Database changes
+
+- Separate demo-domain migrations/database; no property tables in CommitLayer persistence.
+
+### API changes
+
+- Demo-only property endpoints; no property endpoints in generic CommitLayer API.
+
+### UI changes
+
+- Clear scenario selector and read-only comparison/timeline; polish is subordinate to causal clarity.
+
+### Security considerations
+
+- Synthetic data; demo reset/failure controls refuse non-demo targets; agent lacks protected-write credential.
+- Untrusted rendered content is escaped and exact recipients/amounts/IDs are shown.
+
+### Tests and measurements
+
+- All direct/protected scenario pairs, deterministic reset, safe-plan corpus, and every Phase 3/4 failure class.
+- Duplicate create/dispatch, stale tenant, spending limit, plan mutation, stale commit state, illegal idempotency key, failed compensation, verifier disagreement.
+- Produce versioned benchmark report for all required metrics.
+
+### Validation commands
+
+- Common/Compose/browser or CLI demo commands; one command runs the full benchmark and writes machine-readable results.
+
+### Acceptance criteria
+
+- Identical plans drive direct/protected comparisons; direct APIs can appear successful while business invariants fail.
+- Protected paths detect/contain all five named unsafe outcomes without blocking the safe corpus beyond the accepted threshold.
+- At least one VERIFIED, one corrected/BLOCKED, and one COMPENSATED or MANUAL_REVIEW outcome is clear.
+- Receipt digest detects event mutation; no signature claim is made unless separately approved later.
+
+### Definition of done
+
+- Two design partners can understand the narrative and inspect the technical evidence; stop for approval and generality test.
+
+### Risks
+
+- Shared-state cheating, hard-coded core property rules, demo complexity hiding the wedge, metrics tuned to fixtures.
+
+### Rollback/recovery
+
+- If the demo is not differentiated, stop platform expansion or publish only useful SDK/conformance components.
+
+### Dependencies
+
+- Phase 5 public contracts and Phases 3–4 reliability/evidence.
+
+---
+
+## Phase 7 — Second-vertical proof of generality
+
+Status: [ ] not approved
+
+### Goal
+
+Test the public contracts with a deliberately small, unrelated IT Operations secret-rotation workflow.
+
+### Rationale
+
+Package boundaries alone do not earn a general-platform claim.
+
+### Scope
+
+- Create new secret version, update dependent configuration, restart service once, verify health, then revoke old secret.
+- Seed early revocation, wrong ordering, duplicate restart, deployment-success/health-failure, and partial rotation.
+- Reuse Phase 5 intent/action/change-set/policy, idempotency/reconciliation, compensation/irreversibility, verifier, and receipt contracts.
+- Record every contract change required by the second vertical and back-test Property Operations.
+
+### Non-goals
+
+- Real production secrets, full IT operations product, connector catalog, new workflow engine.
+
+### Expected files/modules
+
+```text
+demo/it-operations/{adapter,scenario,seed}/
+tests/e2e/it_operations/
+tests/contract/cross_vertical/
+```
+
+### Database changes
+
+- No generic schema change expected; any required change triggers architecture review. Vertical state remains separate.
+
+### API changes
+
+- No new generic lifecycle endpoint expected; additions require evidence that both verticals need them.
+
+### UI changes
+
+- Reuse the read-only transaction view with IT labels supplied by connector semantics.
+
+### Security considerations
+
+- Fake secrets only; old secret revocation is irreversible/high impact and must follow verified health.
+- Generic code must not import IT concepts.
+
+### Tests and measurements
+
+- Cross-vertical conformance and all five seeded IT failures.
+- Safe IT plans pass; duplicate restart is idempotent; health failure prevents revocation; unknown deployment state blocks unsafe dependents.
+- Re-measure action/verifier/policy authoring friction and count generic contract changes.
+
+### Validation commands
+
+- Common suites plus one IT scenario command and combined cross-vertical conformance run.
+
+### Acceptance criteria
+
+- IT workflow uses public contracts without Property Operations code and without vertical concepts entering core.
+- Old secret is never revoked before configuration, restart, and verifier success.
+- Any generic contract change benefits or remains compatible with both verticals and is documented.
+- Generality claim remains constrained to demonstrated patterns.
+
+### Definition of done
+
+- Cross-vertical architecture review passes or sends contracts back for correction; stop before release hardening.
+
+### Risks
+
+- Second vertical is too similar or too shallow; fake provider semantics fail to challenge contracts.
+
+### Rollback/recovery
+
+- Do not proceed to open-source release until reuse failures are resolved; the IT vertical may be discarded after producing contract evidence.
+
+### Dependencies
+
+- Phase 5 extraction and Phase 6 reference benchmark.
+
+---
+
+## Phase 8 — Security hardening and open-source release
+
+Status: [ ] not approved
+
+### Goal
+
+Harden a self-hosted multi-workspace release and publish credible contracts, demos, security limits, and contribution paths.
+
+### Rationale
+
+Open source follows proven vertical reuse; tenant/security claims require enforcement, not schema fields alone.
+
+### Scope
+
+- OIDC integration, RBAC, forced PostgreSQL RLS, separate runtime/migration roles, quotas, secret-manager interface, backup/restore/upgrade runbooks.
+- CI, signed release artifacts as appropriate, SBOM/provenance, packaging, Apache-2.0 license decision, contribution/security policies, compatibility docs.
+- Threat-model validation and hardened connector isolation/sandboxing where trusted in-process code is insufficient.
+- Decide receipt signing using validated triggers. If justified, add Ed25519/key rotation/offline verifier; otherwise document why hash-chain/digest remains the release behavior.
+- Add OPA/AuthZEN adapter proof without making policy syntax the moat.
+
+### Non-goals
+
+- Managed control plane, SSO/SCIM catalog, Kubernetes, Temporal, RabbitMQ, TypeScript/.NET SDKs, guaranteed customer-uploaded connector sandbox.
+
+### Expected files/modules
+
+```text
+packages/{auth-oidc,secrets,policy-opa}/
+deploy/self-hosted/
+docs/{security,operations,compatibility,contributing}/
+CI/release configuration
+optional packages/receipt-signing/
+```
+
+### Database changes
+
+- RLS policies/roles/grants and quota/config records; signing-key history only if signing is approved.
+
+### API changes
+
+- OIDC subject mapping, RBAC, audit export, key discovery/verification only if signed receipts exist.
+
+### UI changes
+
+- Minimal authenticated workspace/role-aware views; no enterprise administration suite.
+
+### Security considerations
+
+- Complete `docs/SECURITY_MODEL.md` production controls and independent focused review.
+- Cross-workspace isolation covers callbacks, idempotency, approvals, effects, evidence, receipts, and exports.
+
+### Tests and measurements
+
+- RLS/bypass, issuer/audience/expiry, quota/DoS, backup/restore, migration, dependency/container/secret scans.
+- Receipt signature/wrong-key/rotation/offline tests only if signing exists.
+- Clean self-host install, both vertical demos, conformance kit, and release artifact verification.
+
+### Validation commands
+
+- Common/release/security suites, SBOM generation, clean install, restore rehearsal, both vertical benchmarks.
+
+### Acceptance criteria
+
+- Runtime DB role cannot bypass RLS; missing workspace context denies.
+- No critical/high security finding remains without explicit accepted risk.
+- Smallest open-source release candidate includes core/API/worker, Python and connector SDKs, LangGraph adapter, conformance kit, Property demo, small IT proof, docs, and honest receipt coverage.
+- Receipt signing is present only with documented customer/threat-model justification.
+
+### Definition of done
+
+- Maintainer/security/product release checklist passes and a release candidate is independently reproducible; stop for approval.
+
+### Risks
+
+- Premature support burden, false confidence from RLS/signatures, connector sandbox scope, license/branding delay.
+
+### Rollback/recovery
+
+- Keep release pre-1.0/private, support dedicated single-tenant deployment, or defer signing/sandbox features that lack a safe design.
+
+### Dependencies
+
+- Phase 7 cross-vertical gate and adoption evidence from the Phase 6 demo.
+
+---
+
+## Phase 9 — Hosted product readiness (traction-contingent)
+
+Status: [ ] not approved; not guaranteed work
+
+### Goal
+
+Build only managed capabilities supported by real adoption, paying design partners, and explicit SLO/security requirements.
+
+### Rationale
+
+Hosted infrastructure must not distract from the connector/semantic wedge before demand is proven.
+
+### Scope
+
+- Managed multi-tenant control plane, SSO, quotas, billing, hosted approvals, production deployment/operations.
+- Optional Temporal backend when long-running workflow/operator complexity meets ADR revisit conditions.
+- Kubernetes only when HA/scaling/deployment evidence justifies it.
+- Enterprise key management, retention/export, support tooling, and further SDKs based on paid demand.
+
+### Non-goals
+
+- Global deployment, all connectors/frameworks, RabbitMQ/Temporal/Kubernetes by default, or enterprise features without a committed buyer.
+
+### Expected files/modules
+
+- Determined by new hosted ADRs; do not pre-create.
+
+### Database changes
+
+- Provisioning, region, billing, and operations metadata only after requirements are approved.
+
+### API changes
+
+- Managed administration/billing/operations APIs only from validated workflows.
+
+### UI changes
+
+- Hosted approval and enterprise administration experiences defined by buyer roles.
+
+### Security considerations
+
+- Cloud threat model, KMS/HSM, incident response, vulnerability management, data classification, isolation testing, compliance evidence.
+
+### Tests and measurements
+
+- Load/soak/chaos, restore/failover, upgrade compatibility, isolation, SLO alerts, penetration review, unit economics/adoption metrics.
+
+### Validation commands
+
+- Defined with hosted topology, SLO, RPO, and RTO ADRs.
+
+### Acceptance criteria
+
+- Paying design partners, explicit service objectives, tested restore/failover, support ownership, and no weaker execution guarantees than self-hosted.
+
+### Definition of done
+
+- Hosted launch is separately approved by engineering, security, operations, and product.
+
+### Risks
+
+- Infrastructure and compliance cost exceed willingness to pay; hosted fork weakens open contracts.
+
+### Rollback/recovery
+
+- Pause hosted expansion and preserve a complete self-hosted product.
+
+### Dependencies
+
+- Phase 8 release plus traction and separate funding/approval.
+
+---
+
+## Milestone definitions
+
+- **Smallest executable walking skeleton:** Phase 1 duplicate-work-order direct/protected comparison with compact intent, one plan graph, one or two deterministic policies, safe change set, direct execution, basic timeline, and correct protected state.
+- **Earliest convincing demo:** Phase 2 adds snapshots, cross-action/stale-state rules, exact-digest approval, semantic preview, corrected result, and false-positive/friction metrics. It does not wait for PostgreSQL durability, the public SDK, compensation, signing, or a polished console.
+- **Smallest complete transaction slice:** Phase 4 adds durable execution from Phase 3, compensation, irreversible gates, synchronous verification, hash-linked events, and final digest.
+- **Smallest open-source release candidate:** Phase 8 core/API/worker, Python/connector SDKs, LangGraph adapter, conformance kit, complete Property Operations demo, small IT Operations proof, security controls, packaging, and documentation. Signing is included only if justified.
+
+## Revised dependency graph
+
+```mermaid
+flowchart LR
+    P0[0 Validate wedge] --> P1[1 Property walking skeleton]
+    P1 --> P2[2 Preflight + change set]
+    P2 --> P3[3 Durable execution]
+    P3 --> P4[4 Compensate + verify + digest]
+    P4 --> P5[5 Extract public contracts]
+    P5 --> P6[6 Complete property demo]
+    P6 --> P7[7 IT vertical proof]
+    P7 --> P8[8 Security + OSS release]
+    P8 --> P9[9 Hosted if traction]
+```
+
+## Dependency-ordered backlog
+
+Every item is phase-scoped and requires explicit phase approval. Acceptance details are expanded only for the active phase.
+
+| ID | Phase | Item | Depends on | Reviewable output / acceptance |
+|---|---:|---|---|---|
+| VAL-01 | 0 | Hands-on competitor validation | Plan approval | Operational matrix updated with version, source, trial status, procedure, evidence, ambiguity |
+| VAL-02 | 0 | Design-partner interviews and kill decision | VAL-01 | Findings, refined wedge, safe claims, buyer/ROI, GO/CONDITIONAL GO/NO-GO |
+| VAL-03 | 0 | Smallest contract probes | VAL-02 | Compact action/verifier/policy models express first workflow without property fields in generic types |
+| WS-01 | 1 | Minimal repository and architecture guard | VAL-03 + Phase 1 approval | Tooling, ADRs, `AGENTS.md`, forbidden-import check pass |
+| WS-02 | 1 | Compact intent and action graph | WS-01 | Only eight used entities; field authority and immutable revisions tested |
+| WS-03 | 1 | In-memory Property Operations adapter/seed | WS-02 | Adapter outside core exposes one active-work-order workflow |
+| WS-04 | 1 | Direct/protected duplicate demo | WS-03 | Same plan produces wrong direct and correct protected state with safe change set/timeline |
+| WS-05 | 1 | Early safety/friction corpus | WS-04 | Unsafe detection and safe pass/false-block/warning/approval report |
+| PF-01 | 2 | State snapshot and semantic projection | WS-05 | Versioned/fresh snapshot and honest unprojectable fields |
+| PF-02 | 2 | Cross-action/stale/sequence policies | PF-01 | Duplicate dispatch, stale tenant, ordering fixtures pass |
+| PF-03 | 2 | Exact-digest approval and preview | PF-02 | Mutation/expiry invalidates approval; minimal view shows exact semantic diff |
+| PF-04 | 2 | Convincing demo benchmark | PF-03 | Safety/friction/preflight-latency report and reviewed narrative |
+| EX-01 | 3 | PostgreSQL baseline and migrations | PF-04 | Only used durable tables migrate cleanly; workspace/version constraints pass |
+| EX-02 | 3 | Outbox worker, attempts, effect ledger | EX-01 | Crash recovery, leases, certainty states, timeline pass |
+| EX-03 | 3 | Idempotency/callback/reconciliation | EX-02 | Same-key retry safe; different-key logical retry denied; duplicate callback harmless |
+| EX-04 | 3 | Timeout-after-success benchmark | EX-03 | Reconciliation finds one effect; unknown path blocks dependents; metrics emitted |
+| CV-01 | 4 | Compensation and irreversible gates | EX-04 | Safe cancellation, failed compensation, residuals, and gate invariants pass |
+| CV-02 | 4 | Synchronous verifier contract | CV-01 | Explicit pass/fail/disagreement; execute response alone cannot verify |
+| CV-03 | 4 | Hash-linked receipt digest | CV-02 | Canonical chain/final digest detects mutation; no early signature claim |
+| SDK-01 | 5 | Extract Python/API client | CV-03 | Property workflow uses stable client; compatibility tests pass |
+| SDK-02 | 5 | Extract connector/action/verifier SDK | SDK-01 | Exercised hooks only; conformance kit covers reliability and verification |
+| SDK-03 | 5 | LangGraph adapter | SDK-02 | Interrupt/resume binds digest and cannot duplicate effects |
+| SDK-04 | 5 | Developer-friction study | SDK-03 | New simple action/verifier time and policy concepts/lines recorded |
+| PROP-01 | 6 | Complete three Property scenarios | SDK-04 | All named failures direct/protected with seeded reset/fault injection |
+| PROP-02 | 6 | Investor/developer modes and benchmark | PROP-01 | Same evidence supports clear narrative and technical inspection |
+| GEN-01 | 7 | IT secret-rotation vertical | PROP-02 | Uses public contracts; all five IT failure seeds exercised |
+| GEN-02 | 7 | Cross-vertical conformance review | GEN-01 | No vertical leakage; contract changes compatible and justified |
+| OSS-01 | 8 | Tenant/auth/secret hardening | GEN-02 | Forced RLS/RBAC/OIDC/secret/backup tests pass |
+| OSS-02 | 8 | Receipt-signing decision gate | GEN-02 | Customer/threat evidence decides defer or Ed25519/offline implementation |
+| OSS-03 | 8 | CI, packaging, license, docs, security review | OSS-01 + OSS-02 | Reproducible release candidate and no unresolved critical/high findings |
+| HOST-01 | 9 | Hosted product evidence gate | OSS-03 + traction | Paying partners, SLO/RPO/RTO, funding and explicit approval |
+| HOST-02 | 9 | Managed topology implementation | HOST-01 | Hosted acceptance suite; Temporal/Kubernetes only with separate ADR evidence |
+
+## Deliberately deferred
+
+- Ed25519/offline receipt verification until an external-trust, compliance, or privileged-DB threat requirement is validated.
+- Public SDK/connector contract stabilization until Phase 5 extraction from the real vertical.
+- Asynchronous verification until a concrete provider requires it.
+- MCP proxy, TypeScript/.NET SDKs, visual policy builder, customer-uploaded policy, and broad connector catalog.
+- Redis, RabbitMQ, Temporal, Kubernetes, SSO/SCIM, billing, and managed HA until their phase evidence exists.
+
+## Current repository observation
+
+At final verification time the workspace contains a newly initialized Git repository with no commits, an untracked `.venv`, and the six planning documents. The previously observed empty `test.py` is no longer present. These Git/virtual-environment/test-file changes occurred outside this planning edit and were left untouched. There is still no application source scaffold, project dependency manifest, deployment configuration, test suite, CI, standalone ADR directory, or `AGENTS.md`. No implementation may be created until the relevant phase is explicitly approved.
