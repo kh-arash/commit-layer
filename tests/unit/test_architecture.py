@@ -8,7 +8,7 @@ def test_generic_packages_do_not_import_verticals() -> None:
     assert violations() == []
 
 
-def test_core_defines_only_the_eight_phase_one_entities() -> None:
+def test_core_defines_only_the_ten_entities_exercised_through_phase_two() -> None:
     model_path = Path("packages/core/models.py")
     tree = ast.parse(model_path.read_text(encoding="utf-8"))
     classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
@@ -16,6 +16,8 @@ def test_core_defines_only_the_eight_phase_one_entities() -> None:
         "Intent",
         "Transaction",
         "PlanRevision",
+        "Approval",
+        "StateSnapshot",
         "Action",
         "ActionDependency",
         "PolicyFinding",

@@ -1,18 +1,25 @@
 # CommitLayer
 
-This repository currently contains only the Phase 1 Property Operations walking skeleton. It compares the same deterministic faulty plan through:
+This repository contains the approved Phase 1 walking skeleton and the implemented Phase 2 Property Operations preview-and-decision demo.
 
-- an explicitly unsafe direct path that reports success while creating a duplicate work order; and
-- a protected in-memory path that detects the conflict, proposes a new safe revision, displays its change set, and leaves one active work order.
+Phase 1 compares the same deterministic faulty plan through an explicitly unsafe direct path and a protected in-memory path. Phase 2 adds versioned/fresh state snapshots, deterministic cross-action and state-backed policies, immutable semantic projection, exact-digest authenticated approval, a human-readable preview, and measured safety/friction.
 
-It is not a durable transaction engine. PostgreSQL, workers, retries, compensation, a public SDK, HTTP API, formal verification framework, signatures, and a polished console are deliberately absent.
+It is not a durable transaction engine. PostgreSQL, workers, retries, provider callbacks, compensation, a public SDK, HTTP API, formal verifier framework, signatures, and a frontend framework are deliberately absent.
 
 ## Run
 
 Python 3.12+ and `uv` are required.
 
+Run the Phase 1 JSON comparison:
+
 ```powershell
 uv run python -m apps.demo_cli
+```
+
+Run the Phase 2 human-readable direct/protected preview and metric report:
+
+```powershell
+uv run python -m apps.read_only_transaction_view
 ```
 
 ## Validate

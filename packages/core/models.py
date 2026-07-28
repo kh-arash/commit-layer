@@ -1,9 +1,10 @@
-"""Exactly the eight domain entities required by Phase 1."""
+"""Immutable core entities exercised by the first two vertical phases."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -134,9 +135,17 @@ class ChangeSet:
     summary: str
     changes: tuple[JsonMap, ...]
     findings: tuple[PolicyFinding, ...]
+    intent_digest: str = ""
+    policy_bundle_digest: str = ""
+    state_snapshot_digests: tuple[str, ...] = ()
+    decision: str = "allow"
+    risk: str = "low"
+    preview: JsonMap = field(default_factory=dict)
+    required_approvals: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "changes", tuple(_frozen_map(item) for item in self.changes))
+        object.__setattr__(self, "preview", _frozen_map(self.preview))
 
     @property
     def canonical_digest(self) -> str:
@@ -152,3 +161,63 @@ class AuditEvent:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "payload", _frozen_map(self.payload))
+
+
+@dataclass(frozen=True, slots=True)
+class StateSnapshot:
+    snapshot_id: str
+    connector_name: str
+    resource_ref: JsonMap
+    resource_version: str
+    observed_at: datetime
+    expires_at: datetime
+    data: JsonMap
+    unprojectable_fields: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.observed_at.tzinfo is None or self.expires_at.tzinfo is None:
+            raise ValueError("snapshot timestamps must be timezone-aware")
+        if self.expires_at <= self.observed_at:
+            raise ValueError("snapshot expiry must follow observation time")
+        object.__setattr__(self, "resource_ref", _frozen_map(self.resource_ref))
+        object.__setattr__(self, "data", _frozen_map(self.data))
+
+    @property
+    def canonical_digest(self) -> str:
+        return digest(self)
+
+    def is_fresh(self, at: datetime) -> bool:
+        if at.tzinfo is None:
+            raise ValueError("freshness check time must be timezone-aware")
+        return self.observed_at <= at < self.expires_at
+
+
+@dataclass(frozen=True, slots=True)
+class Approval:
+    transaction_id: str
+    workspace_id: str
+    intent_digest: str
+    plan_digest: str
+    change_set_digest: str
+    policy_bundle_digest: str
+    state_snapshot_digests: tuple[str, ...]
+    approver_id: str
+    approver_role: str
+    issuer: str
+    decision: str
+    reason: str
+    issued_at: datetime
+    expires_at: datetime
+    nonce: str
+
+    def __post_init__(self) -> None:
+        if self.decision not in {"approved", "rejected"}:
+            raise ValueError("approval decision must be approved or rejected")
+        if self.issued_at.tzinfo is None or self.expires_at.tzinfo is None:
+            raise ValueError("approval timestamps must be timezone-aware")
+        if self.expires_at <= self.issued_at:
+            raise ValueError("approval expiry must follow issue time")
+
+    @property
+    def canonical_digest(self) -> str:
+        return digest(self)

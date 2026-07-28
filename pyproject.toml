@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "commit-layer"
 version = "0.1.0"
-description = "Phase 1 CommitLayer Property Operations walking skeleton"
+description = "CommitLayer Property Operations preflight and approval demo"
 requires-python = ">=3.12"
 dependencies = []
 

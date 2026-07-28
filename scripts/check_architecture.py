@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERIC_ROOTS = (ROOT / "packages" / "core", ROOT / "packages" / "application")
+GENERIC_ROOTS = (ROOT / "packages",)
 FORBIDDEN_PREFIXES = ("demo", "apps", "property_operations")
 
 

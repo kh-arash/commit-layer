@@ -1,6 +1,6 @@
 # Property Operations reference demo
 
-Status: Phase 1 walking skeleton implemented; Phase 2+ demo capabilities remain deferred.
+Status: Phases 1 and 2 implemented; Phase 2 awaits review and Phase 3+ remains deferred.
 
 ## 1. Purpose
 

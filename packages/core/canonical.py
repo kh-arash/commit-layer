@@ -1,4 +1,4 @@
-"""Stable comparison digests for Phase 1 artifacts; these are not receipts."""
+"""Stable artifact comparison digests; these are not receipts or signatures."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -17,6 +18,8 @@ def to_primitive(value: Any) -> Any:
         return {str(key): to_primitive(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):
         return [to_primitive(item) for item in value]
+    if isinstance(value, datetime):
+        return value.isoformat()
     if isinstance(value, Enum):
         return value.value
     return value

@@ -9,6 +9,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 .coverage.*
+.uv-cache/
 htmlcov/
 
 # Local configuration and secrets

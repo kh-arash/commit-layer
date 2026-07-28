@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 1 implemented — awaiting reviewer approval; later phases not authorized**
+Status: **Phase 2 implemented — awaiting reviewer approval; Phase 3+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -185,7 +185,7 @@ Property-specific values remain inside the registered action input/target schema
 
 ## Phase 1 — Property Operations walking skeleton
 
-Status: [x] implemented — awaiting reviewer approval
+Status: [x] approved on 2026-07-28
 
 ### Goal
 
@@ -328,13 +328,13 @@ The user’s explicit Phase 1 implementation instruction was treated as product-
 - The final expected-outcome check is a narrow adapter-specific assertion, explicitly labeled as such; no generic verification framework or persisted `Verification` entity was introduced.
 - No PostgreSQL, worker/outbox, durable retry/reconciliation, compensation, approval entity, public SDK, LangGraph adapter, frontend, receipt chain/signature, Docker, broker, Temporal, Redis, Kubernetes, or hosted infrastructure was added.
 
-**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 1 approval before any Phase 2 work.
+**Phase decision:** approved by explicit user direction on 2026-07-28. The same direction authorized Phase 2 and accepted proceeding while the recorded Phase 0 external-evidence gaps remain open.
 
 ---
 
 ## Phase 2 — Preflight, cross-action policies, and semantic change set
 
-Status: [ ] not approved
+Status: [x] implemented — awaiting reviewer approval
 
 ### Goal
 
@@ -420,6 +420,63 @@ tests/{policy,preflight,e2e}/
 
 - Phase 1 walking skeleton and behavioral fixtures.
 
+### Progress record (2026-07-28)
+
+The user explicitly approved Phase 1 and authorized Phase 2. That direction is the decision of record for proceeding while the Phase 0 interview and hands-on vendor evidence gaps remain open; those gaps were not rewritten as completed.
+
+| Backlog item | Result | Status |
+|---|---|---|
+| PF-01 | Added immutable in-memory `StateSnapshot` records with connector/resource identity, version, observation/expiry timestamps, recursive immutability, stable digest, and honest unprojectable fields. Semantic projections bind intent, replacement plan, policy bundle, and snapshot digests. | Complete |
+| PF-02 | Added trusted Property Operations rules for state-backed and within-plan duplicate dispatch, stale snapshots, current tenant, vendor qualification, intent scope, action sequence, spending denial/approval/warning, plus central policy-error fail-closed behavior. | Complete |
+| PF-03 | Added immutable `Approval`, authenticated development identity context, role and separation-of-duty checks, exact intent/plan/change-set/policy/snapshot binding, expiry, rejection, and invalidation on plan, state, or policy change. | Complete |
+| PF-04 | Added a human-readable read-only transaction view, a diverse 20-seed safe corpus, seven unsafe fixtures, decision-friction metrics, and median/p95 local preflight latency. | Complete |
+
+#### Acceptance status
+
+| Criterion | Result |
+|---|---|
+| Intent, full plan, risks, safe change set, approval, and corrected outcome are visible | Met by `apps.read_only_transaction_view`; the same submitted plan produces two work orders/two dispatches directly and one work order/one dispatch after protected remediation and approval |
+| Every seeded Phase 1/2 unsafe case is detected or contained | Met; 7/7 cover duplicate work order/dispatch, stale tenant, unqualified vendor, out-of-scope target, bad sequence, stale snapshot, and policy runtime failure; state-backed duplicate dispatch has an additional regression test |
+| Safe-seed pass rate is at least 95% | Met; 20/20 (100%) pass, with 0 false blocks |
+| Read-only/low-risk work has no unnecessary approval | Met; 0/20 unnecessary approvals and an explicit low-risk read-only test |
+| Preflight overhead is measured and explained | Met; a representative 27-sample local run measured 0.6261 ms median and 1.6615 ms p95. This in-memory number includes observation, policy, remediation, projection, and digest construction. It may dominate trivial in-memory writes because provider/network latency is intentionally absent |
+
+#### Metric results
+
+- Safe pass: 20/20 (100%).
+- False blocks: 0/20 (0%).
+- Warnings: 1/20 (5%), for the intentional near-delegated-limit seed.
+- Unnecessary approvals: 0/20 (0%).
+- Manual review: 2/27 (7.41%), both deliberate containment cases (stale state and policy failure).
+- Unsafe detected or contained: 7/7 (100%).
+
+#### Review corrections (2026-07-28)
+
+- Spending policy and semantic preview now derive delegated limits and currency from the same captured authority snapshot; a non-default-limit regression test proves the connection. Intent constraints remain visible contract context and are explicitly non-authoritative for enforcement.
+- Malformed supported remediation is converted to a visible fail-closed manual-review finding instead of escaping preflight, and both malformed evaluator return shapes are covered by regression tests.
+- Corrected the Phase 1-2 range wording in `AGENTS.md`; no Phase 3 infrastructure or behavior was introduced.
+
+#### Validation results
+
+- `uv lock --check`: passed; 14 packages resolved.
+- `uv run ruff check .`: passed.
+- `uv run ruff format --check .`: passed.
+- `uv run mypy packages apps demo scripts tests`: passed; 36 source files.
+- `uv run pytest`: passed; 35 tests.
+- `uv run python scripts/check_architecture.py`: passed.
+- `uv run python -m apps.demo_cli`: retained Phase 1 behavior.
+- `uv run python -m apps.read_only_transaction_view`: passed; emits the direct/protected preview and metric report.
+
+#### Boundaries and deviations
+
+- The expected importable directories use underscores: `packages/policy_python` and `demo/property_operations`.
+- The provisional interfaces remain internal Python functions; no HTTP surface or public SDK was introduced.
+- The approval control uses trusted development identity arguments and an in-memory artifact; OIDC and persistence remain deferred.
+- The view is a human-readable CLI rather than React/Vite. A frontend toolchain would not improve the Phase 2 acceptance evidence enough to justify pulling it forward.
+- The final outcome check remains an adapter-specific assertion and is labeled accordingly; no formal verifier contract was introduced.
+- No PostgreSQL, worker/outbox, retries, callbacks, reconciliation, compensation, public connector SDK, LangGraph adapter, receipt chain/signature, Docker, broker, Temporal, Redis, Kubernetes, or hosted infrastructure was added.
+
+**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 2 approval before any Phase 3 work.
 ---
 
 ## Phase 3 — Reliable and idempotent execution
