@@ -1,6 +1,6 @@
 # Property Operations reference demo
 
-Status: Phases 1 and 2 implemented; Phase 2 awaits review and Phase 3+ remains deferred.
+Status: Phases 1 and 2 approved; Phase 3 implemented and awaiting review; Phase 4+ remains deferred.
 
 ## 1. Purpose
 
@@ -15,12 +15,13 @@ The demo proves horizontal failure classes with a familiar operational workflow:
 - evidence-gated closure;
 - business-outcome verification.
 
-Property concepts live only under `demo/property-operations`. Generic CommitLayer packages see registered semantic action schemas, targets, effects, evidence, and verifiers.
+Property concepts live only under `demo/property_operations`. Generic CommitLayer packages see registered semantic action schemas, targets, effects, evidence, and verifiers.
 
 ## 2. Demonstration progression
 
 - **Phase 1 — walking skeleton:** one duplicate-work-order (preferred) or stale-tenant workflow, an in-memory/fake Property Operations adapter, one or two deterministic policies, direct versus protected execution, a safe proposed change set, and a basic read-only timeline. No PostgreSQL durability, compensation, public SDK, signature, or polished console is required.
 - **Phase 2 — convincing demo:** state snapshots, duplicate/conflict/sequence policies, stale-state checks, exact-digest approval where needed, a human-readable semantic preview, corrected result, and measured safe-plan/false-block/approval friction.
+- **Phase 3 — reliable execution:** PostgreSQL durability, optimistic versions, outbox polling, attempts/effect certainty, stable logical keys, signed/deduplicated callbacks, reconcile-before-retry, network failure injection, and safe containment of unknown effects.
 - **Phase 6 — complete reference demo:** all three scenarios, seeded state, fault injection, reliable execution, timeline, approvals, compensation, synchronous verification, and hash-linked receipt digest in investor narrative and developer technical modes.
 - **Phase 7 — generality demo:** a small IT Operations secret-rotation workflow uses the same Phase 5 public contracts. It is documented here only as a validation companion; its code remains under a separate vertical package.
 
@@ -129,7 +130,7 @@ The “without CommitLayer” path uses a restricted demo-only direct client. Th
 
 - **Phase 1 subset:** observe `WO-41`, detect the duplicate create, show “update existing `WO-41`” as the safe change set, execute the corrected in-memory path, and show correct final state beside the direct duplicate result.
 - **Phase 2 extension:** add full state snapshot, cross-action duplicate dispatch detection, plan revision/digest binding, and friction metrics.
-- **Phase 3/4/6 completion:** add durable dispatch idempotency, timeout reconciliation, verification, and receipt digest.
+- **Phase 3 complete; Phase 4/6 deferred:** durable dispatch idempotency and timeout reconciliation are implemented. Compensation, verification, and receipt digest remain later-phase work.
 - Preflight observes `WO-41` and detects the duplicate create plus two dispatch actions sharing a business key.
 - Change set replaces create with a proposed update to `WO-41` and collapses dispatch to one action; this is a new plan revision requiring agent/user acceptance, never a silent mutation of the approved plan.
 - Execution injects a timeout after the external dispatch succeeds.

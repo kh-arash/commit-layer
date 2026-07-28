@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 2 implemented — awaiting reviewer approval; Phase 3+ not authorized**
+Status: **Phase 3 implemented — awaiting reviewer approval; Phase 4+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -334,7 +334,7 @@ The user’s explicit Phase 1 implementation instruction was treated as product-
 
 ## Phase 2 — Preflight, cross-action policies, and semantic change set
 
-Status: [x] implemented — awaiting reviewer approval
+Status: [x] approved on 2026-07-28
 
 ### Goal
 
@@ -476,12 +476,13 @@ The user explicitly approved Phase 1 and authorized Phase 2. That direction is t
 - The final outcome check remains an adapter-specific assertion and is labeled accordingly; no formal verifier contract was introduced.
 - No PostgreSQL, worker/outbox, retries, callbacks, reconciliation, compensation, public connector SDK, LangGraph adapter, receipt chain/signature, Docker, broker, Temporal, Redis, Kubernetes, or hosted infrastructure was added.
 
-**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 2 approval before any Phase 3 work.
+**Phase decision:** approved by explicit user direction to start Phase 3 on 2026-07-28.
+
 ---
 
 ## Phase 3 — Reliable and idempotent execution
 
-Status: [ ] not approved
+Status: [x] implemented — awaiting reviewer approval
 
 ### Goal
 
@@ -569,6 +570,49 @@ tests/{migration,integration,reliability}/
 ### Dependencies
 
 - Phase 2 immutable decisions and provisional adapter behavior.
+
+#### Implementation progress (2026-07-28)
+
+- EX-01 complete: SQLAlchemy/Alembic persists only the Phase 3 workspace-scoped artifacts, audit, attempt/effect ledger, outbox, and callback inbox.
+- EX-02 complete: the PostgreSQL polling worker leases with `FOR UPDATE SKIP LOCKED`, records attempts before calls, classifies bounded retries, and reconciles expired in-flight work.
+- EX-03 complete: server-derived logical keys remain stable; confirmed effects are uniqueness-constrained; different commit keys are rejected; callback events are deduplicated.
+- EX-04 complete: the network adapter injects timeout before/after success, crash before/after provider call, crash after local commit, unknown lookup, and a precondition race.
+
+#### Acceptance results
+
+- At-most-one confirmed effect: met under concurrent workers, stable-key retries, timeouts, and crash recovery.
+- Timeout after success: met; reconciliation observes the dispatch and no blind retry occurs.
+- Unknown containment: met; the transaction enters `MANUAL_REVIEW`, and the unsafe dependent remains pending without an attempt.
+- Durable restart and duplicate callback: met; the restarted worker reconciles durable ambiguity, and duplicate authenticated callbacks are harmless.
+- Commit-time provider preconditions are rechecked; a missing source work order enters manual review without a provider effect.
+- A crash after the local commit does not repeat the confirmed action.
+- Reconciled-absent retries stop after three attempts, and lease-owner fencing rejects a stale worker completion.
+
+#### Metric results
+
+- Representative Phase 3 commit overhead: 38.913193 ms in the final clean Compose scenario.
+- Effects: 6 total; 5 confirmed and 1 unknown.
+- Unknown-effect rate: 1/6 (16.67%), from the deliberate unknowable-provider fixture.
+- Reconciliation successes: 2; timeout reconciliation success rate: 100% for the exercised ambiguity paths.
+- Attempts: 6; the unsafe notification dependent had zero attempts.
+
+#### Validation results
+
+- `uv lock --check`: passed.
+- Ruff lint/format: passed; 68 files formatted.
+- Strict Mypy: passed; 65 source files.
+- Host suite against PostgreSQL and the network provider: 48 tests passed. Clean Compose migration/API/reliability suite: 12 tests passed. One upstream Starlette test-client deprecation warning remains in the test harness.
+- Clean Compose build, API/worker health, Alembic upgrade/model check, and the architecture guard passed.
+
+#### Boundaries and deviations
+
+- The provisional API combines durable transaction submission and deterministic preflight for this narrow vertical; no generalized public intent/preflight SDK was introduced.
+- Confirmed transactions stop at `VERIFYING`; generalized verification belongs to Phase 4.
+- Authenticated callbacks are deduplicated evidence and cannot replace server-derived action identity or authorization.
+- Development headers and a Compose secret model trusted application context; production identity/secret management remains later hardening work.
+- No broker, Temporal, compensation, generalized verifier, receipt/signing, public SDK, frontend framework, Kubernetes, or hosted infrastructure was introduced.
+
+**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 3 approval before any Phase 4 work.
 
 ---
 

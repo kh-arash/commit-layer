@@ -1,0 +1,1 @@
+Phase 3 PostgreSQL schema migrations. Run `uv run alembic upgrade head` and `uv run alembic check` against PostgreSQL.

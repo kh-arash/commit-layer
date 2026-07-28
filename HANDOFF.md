@@ -3,6 +3,164 @@
 Last updated: 2026-07-28
 Repository: `C:\Users\khosh\commit-layer2`
 Branch: `master`
+Base commit: `29272c8 feat: implement Phase 2 preflight controls`
+Working tree: Phase 3 implementation is uncommitted and awaiting review.
+
+## 0. Current Phase 3 handoff — read this first
+
+This section supersedes every older phase/status statement retained below for historical context.
+
+### Goal, governance, and status
+
+CommitLayer is a transaction manager for agent-initiated business actions. The Property Operations walking skeleton demonstrates whole-plan deterministic preflight, visible immutable remediation, exact-digest approval, durable/idempotent external execution, reconciliation of ambiguous effects, and an evidence timeline.
+
+- Phase 0 external interviews and hands-on competitor evidence remain incomplete; the product decision remains a risk-accepted `CONDITIONAL GO` hypothesis.
+- Phases 1 and 2 are approved.
+- The user explicitly authorized Phase 3 on 2026-07-28.
+- Phase 3 is implemented, validated on the host against PostgreSQL/provider services, and awaiting review.
+- Phase 4 and later are not authorized. Stop after Phase 3; do not add compensation, generalized verification, receipts/signing, public SDKs, brokers, Temporal, Redis, frontend frameworks, Kubernetes, or hosted infrastructure.
+
+### Current architecture
+
+The system is a Python modular monolith with explicit inward dependencies:
+
+```text
+apps/api + apps/worker + apps/durable_transaction_view
+                         |
+                         v
+packages/persistence_postgres + packages/application/execution
+                         |
+                         v
+packages/application + packages/core
+                         ^
+                         |
+demo/property_operations (domain, provisional adapter/provider, scenarios)
+```
+
+`packages/core` and `packages/application` are generic and may never import `demo` or `apps`. Every Property Operations concept stays under `demo/property_operations`. PostgreSQL is the Phase 3 source of truth. The executor is a deliberately small polling worker over an outbox, not a workflow engine. The network provider is a deterministic local failure-injection fixture.
+
+The core now has 12 immutable exercised entities: the Phase 2 ten plus `ExecutionAttempt` and `ExternalEffect`. Effect certainty is `confirmed`, `probable`, `absent`, or `unknown`.
+
+### Important decisions and constraints
+
+- Never silently mutate a submitted plan. Remediation creates a new `PlanRevision` and visible `ChangeSet`.
+- Actor/workspace identity comes from trusted application context, never an agent proposal or callback body.
+- Approvals bind exact intent, plan, change-set, policy-bundle, and state-snapshot digests and require separation of duties.
+- Logical provider idempotency keys are server-derived from trusted workspace plus connector/action semantics and remain stable across attempts.
+- Record a durable attempt before making an external call.
+- After any possibly-successful timeout/crash, reconcile by the same key before retrying. Retry only when the provider establishes `absent` and the bounded policy allows it.
+- `unknown` enters `MANUAL_REVIEW` and does not release unsafe dependents.
+- A partial unique database constraint permits at most one `confirmed` effect for a workspace/connector/logical key.
+- Workers lease due outbox rows using PostgreSQL row locks with `SKIP LOCKED`; expired in-flight attempts are ambiguity that must be reconciled.
+- Callbacks require HMAC, five-minute freshness, connector/workspace-scoped event deduplication, a durable action match, and the correct server-derived logical key. Callbacks are evidence, not authorization.
+- Provider preconditions are rechecked immediately before a write.
+- Fully confirmed Phase 3 transactions stop at `VERIFYING`; independent verification is Phase 4 and must not be simulated from write responses.
+- The API/adapter are provisional vertical interfaces, not public SDK contracts.
+- Append-only audit exists, but hash linking, final receipt digest, and signatures do not.
+
+### Completed Phase 3 work
+
+- Added FastAPI modular-monolith endpoints for combined narrow transaction/preflight submission, transaction/change-set/timeline reads, exact approval, commit, and authenticated callbacks.
+- Added SQLAlchemy models and an Alembic baseline for only artifacts exercised through Phase 3: workspace/actor/intent/revision/transaction/plan/action/dependency/snapshot/change-set/approval/audit, attempts/effects, outbox, and callback inbox.
+- Added optimistic transaction versions, workspace scoping, foreign keys, uniqueness, lookup indexes, and the confirmed-effect partial unique index.
+- Added durable preflight persistence, exact approval persistence, idempotent commit requests, and server-derived provider keys.
+- Added polling leases, attempt-before-call, three-attempt bounds for transient and reconciled-absent retries, lease-owner fencing, reconciliation, dependent scheduling, unknown containment, and stuck/expired lease recovery.
+- Added a network Property Operations provider/client with deterministic timeout-before-effect, timeout-after-success, unknown lookup, provider-call crash points, local-commit crash, and precondition-race injection.
+- Added a durable Phase 3 report with commit overhead, effect counts, unknown-effect rate, reconciliation successes, restart behavior, and unsafe-dependent evidence.
+- Added migration, API integration, and reliability suites covering stale ETag, exact approval/separation of duties, callback deduplication, two-worker leasing, same/different keys, timeout before/after effect, crash before provider call/after provider call/after local commit, restart, unknown containment, and precondition recheck.
+- Added Compose services for PostgreSQL, migration, API, worker, provider, reliability tests, and Phase 3 demo.
+- Added `docs/PHASE3_OPERATIONS.md` for worker interruption, ambiguity, callback, migration, and local reset recovery.
+
+### Current validation status
+
+Host validation performed with Docker PostgreSQL at `127.0.0.1:54329` and provider at `127.0.0.1:8011`:
+
+- Ruff lint passed.
+- Ruff format check passed: 68 files.
+- Strict Mypy passed: 65 source files.
+- Pytest passed: 48 tests.
+- Alembic `upgrade head` and `check` passed on the final schema; no model drift was detected.
+- One non-failing upstream `StarletteDeprecationWarning` remains because FastAPI's synchronous `TestClient` imports the deprecated Starlette HTTPX bridge. Do not hide it; convert the API integration tests to HTTPX ASGI transport later if desired.
+
+Final clean-source validation is complete. The clean Compose build passed; the migration/API/reliability service passed 12 tests; the API and worker started successfully; the API was healthy at host port 8008; Alembic reported no pending upgrade or model drift; and the Phase 3 demo completed. Its final representative metrics were 38.913193 ms commit overhead, 6 attempts, 6 effects (5 confirmed, 1 deliberate unknown), 2 reconciliation successes, 100% timeout-reconciliation success for the exercised paths, and 0 attempts for the unsafe dependent.
+
+### Remaining tasks, ordered
+
+1. Review Phase 3 acceptance evidence and unresolved limitations.
+2. Commit only if the user separately requests a commit.
+3. After explicit Phase 3 approval only, reread Phase 4 and its ADRs before doing any Phase 4 work.
+4. Phase 0 external evidence remains an independent product-risk priority.
+### Known bugs and technical debt
+
+- The FastAPI synchronous test client emits one upstream deprecation warning; runtime is unaffected.
+- Development identity uses trusted headers and the callback uses a Compose/development secret. Production OIDC, credential vaulting, rotation, and network enforcement are not implemented.
+- The combined submission endpoint is intentionally vertical/narrow rather than separate generalized intent and preflight resources.
+- Callback handling currently records authenticated evidence and deduplicates it; it does not independently transition effect state.
+- There is no audited operator command to resolve an `unknown` effect. Preserve it for manual investigation; do not edit rows directly.
+- PostgreSQL polling is suitable for this phase but not proven at scale; broker/Temporal adoption remains evidence-gated.
+- The migration downgrade is for disposable development tests and is not claimed production-safe.
+- No RLS yet; application queries enforce workspace scoping. ADR-007 says add RLS before multi-tenant production.
+- No generalized verifier, compensation, receipt chain, signing, public connector SDK, CI pipeline, or production deployment exists by design.
+
+### Run and validation commands
+
+See `README.md` for the authoritative complete list. Key commands:
+
+```powershell
+uv run python -m apps.demo_cli
+uv run python -m apps.read_only_transaction_view
+docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
+docker compose -f deploy/compose/compose.yaml run --rm reliability
+uv run alembic upgrade head
+uv run alembic check
+```
+
+Host-side Phase 3 tests require:
+
+```powershell
+$env:COMMITLAYER_DATABASE_URL='postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:54329/commitlayer'
+$env:COMMITLAYER_TEST_DATABASE_URL=$env:COMMITLAYER_DATABASE_URL
+$env:PROPERTY_PROVIDER_URL='http://127.0.0.1:8011'
+uv run pytest
+```
+
+### Important Phase 3 files
+
+| File | Responsibility |
+|---|---|
+| `PLAN.md` | Authoritative phase scope, acceptance criteria, status, and recorded Phase 3 progress |
+| `AGENTS.md` | Hard package, phase-boundary, identity, remediation, and validation rules |
+| `packages/core/models.py` | Twelve immutable core entities including attempts and external effects |
+| `packages/application/execution/engine.py` | Generic worker protocol, retry/reconciliation decision flow, and crash injection boundaries |
+| `packages/persistence_postgres/models.py` | Phase 3 SQLAlchemy schema and constraints |
+| `packages/persistence_postgres/artifacts.py` | Durable preflight, approval, idempotent commit, and server-derived keys |
+| `packages/persistence_postgres/worker_store.py` | Leasing, attempt/effect updates, retry scheduling, dependent gates, transaction state |
+| `packages/persistence_postgres/queries.py` | Scoped callback inbox, transaction/change-set/timeline views, reliability metrics |
+| `packages/persistence_postgres/migrations/versions/02d7b3ea58a5_phase_3_durable_execution_baseline.py` | Alembic baseline |
+| `apps/api/app.py` | Provisional FastAPI transaction, approval, commit, timeline, and callback surface |
+| `apps/worker/__main__.py` | Polling worker process |
+| `demo/property_operations/network_adapter/client.py` | Narrow generic-execution adapter implementation over HTTP |
+| `demo/property_operations/network_adapter/provider.py` | Deterministic network provider and failure injection |
+| `demo/property_operations/domain/phase3_plans.py` | Minimal Phase 3 safe/fault plans |
+| `demo/property_operations/scenario/phase3_demo.py` | Durable timeout/restart/unknown acceptance scenarios and metrics |
+| `apps/durable_transaction_view/__main__.py` | Human-readable Phase 3 report command |
+| `deploy/compose/compose.yaml` | Local PostgreSQL/migration/provider/API/worker/test/demo topology |
+| `tests/migration/test_phase3_migration.py` | Upgrade/downgrade/model drift and table-scope checks |
+| `tests/integration/test_phase3_api.py` | API version, approval, callback, and workspace controls |
+| `tests/reliability/test_phase3_execution.py` | Concurrency, retry, crash, ambiguity, restart, and precondition acceptance tests |
+| `docs/PHASE3_OPERATIONS.md` | Operational recovery and phase boundary |
+
+### New-session warning
+
+Read this section, `PLAN.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, ADR-001/003/004/005/006/007/008/010/013/014, and `README.md` before changing Phase 3. Do not trust later stale statements in this file over section 0. Preserve unrelated user changes and do not commit unless asked.
+
+---
+
+## Historical handoff retained below
+
+Last updated: 2026-07-28
+Repository: `C:\Users\khosh\commit-layer2`
+Branch: `master`
 Base implementation commit: `46e5539 feat: implement Phase 1 walking skeleton` (Phase 2 changes are currently uncommitted)
 
 ## 0. Current Phase 2 update — read this first

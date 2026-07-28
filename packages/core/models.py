@@ -1,4 +1,4 @@
-"""Immutable core entities exercised by the first two vertical phases."""
+"""Immutable core entities exercised through reliable execution."""
 
 from __future__ import annotations
 
@@ -190,6 +190,54 @@ class StateSnapshot:
         if at.tzinfo is None:
             raise ValueError("freshness check time must be timezone-aware")
         return self.observed_at <= at < self.expires_at
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionAttempt:
+    attempt_id: str
+    transaction_id: str
+    action_id: str
+    attempt_no: int
+    state: str
+    idempotency_key: str
+    lease_owner: str
+    started_at: datetime
+    ended_at: datetime | None
+    request_digest: str
+    response_metadata: JsonMap = field(default_factory=dict)
+    error_class: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.attempt_no < 1:
+            raise ValueError("attempt number must be positive")
+        if self.started_at.tzinfo is None or (
+            self.ended_at is not None and self.ended_at.tzinfo is None
+        ):
+            raise ValueError("attempt timestamps must be timezone-aware")
+        object.__setattr__(self, "response_metadata", _frozen_map(self.response_metadata))
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalEffect:
+    effect_id: str
+    transaction_id: str
+    action_id: str
+    attempt_id: str
+    connector_name: str
+    external_id: str | None
+    effect_type: str
+    certainty: str
+    idempotency_key: str
+    observed_version: str | None
+    data: JsonMap
+    first_seen_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.certainty not in {"confirmed", "probable", "absent", "unknown"}:
+            raise ValueError("invalid external-effect certainty")
+        if self.first_seen_at.tzinfo is None:
+            raise ValueError("effect timestamp must be timezone-aware")
+        object.__setattr__(self, "data", _frozen_map(self.data))
 
 
 @dataclass(frozen=True, slots=True)
