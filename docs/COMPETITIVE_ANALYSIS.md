@@ -1,8 +1,8 @@
 # Competitive and ecosystem analysis
 
-Status: initial planning gate
+Status: Phase 0 documentation inspection complete; hands-on validation pending
 
-Research accessed: 2026-07-26
+Research accessed: 2026-07-27
 
 Method: official documentation, official product pages, specifications, and project repositories were prioritized. Vendor capability statements below are verified only as **published claims or documented interfaces**, not independently tested behavior.
 
@@ -53,16 +53,18 @@ This matrix does **not** support a claim that no competitor offers CommitLayer�
 
 ### Source and verification log
 
-| Product/stack | Source | Access date | Edition/version reviewed | Installation/trial | Ambiguity |
-|---|---|---|---|---|---|
-| Zroky | [Public product page](https://www.zroky.com/) | 2026-07-26 | Public web edition; version not stated | No | Strong action/verification/receipt claims; public implementation and whole-plan semantics not available in reviewed material |
-| Invariant Guardrails | [Official Guardrails page/docs](https://invariantlabs.ai/guardrails) and linked open-source project | 2026-07-26 | Public docs current on access date | No | Contextual and sequence rules are documented; external-effect lifecycle and outcome-verifier contracts remain unclear |
-| Daylite | [Public product page](https://daylite.ai/) | 2026-07-26 | Public web edition; version not stated | No | Runtime enforcement and signed hash-chain claims were not independently tested |
-| LangGraph | [Official interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) and [persistence](https://docs.langchain.com/oss/python/langgraph/persistence) docs | 2026-07-26 | Public Python OSS docs current on access date | No | Provides durability/HITL primitives, not a turnkey semantic transaction layer |
-| OPA | [Official documentation](https://www.openpolicyagent.org/docs) | 2026-07-26 | Public docs current on access date | No | Evaluates whatever structured input the application supplies; does not own effects |
-| Temporal | [Official documentation](https://docs.temporal.io/) | 2026-07-26 | Public docs current on access date | No | Durable execution does not itself prove external business outcomes |
+The procedure for each row was to trace the published control path from proposal through policy/approval, execution, reconciliation or verification, and evidence; search specifically for whole-plan revisions, change-set preview, digest-bound approval, timeout-after-success handling, compensation, and independent multi-action outcome verification; and record only what the source established. “Observed evidence” below means evidence observed in the published source, not observed runtime behavior.
 
-Phase 0 must update this table after real installations/trials wherever accessible and record exact product versions, test scripts, observed results, and inaccessible capabilities.
+| Product/stack | Source | Access date | Edition/version reviewed | Installation/trial | Procedure and observed published evidence | Ambiguity |
+|---|---|---|---|---|---|---|
+| Zroky | [Official product page](https://www.zroky.com/) | 2026-07-27 | Public web edition; version not stated | No; executable access was not available without signup/vendor engagement | Traced the documented protected-action path. The page shows a versioned single-action contract, policy ALLOW/HOLD/DENY, human approval, controlled execution, system-of-record matching, and an Ed25519 receipt. | Closest direct overlap. Public material did not establish whole-plan submission/revision, semantic change sets, cross-action invariants, timeout reconciliation, compensation, or a testable connector/verifier contract. Claims remain vendor claims. |
+| Invariant Guardrails | [Official Guardrails page](https://invariantlabs.ai/guardrails), [official repository](https://github.com/invariantlabs-ai/invariant), and [PyPI package](https://pypi.org/project/invariant-ai/) | 2026-07-27 | `invariant-ai` 0.3.5; public docs/repository | No local install; public code and examples were inspectable | Inspected rules over ordered agent traces, tool-call parameters, direct succession, data flow, counts/loops, and local policy analysis. These establish expressive contextual and sequence guardrails. | The inspected model analyzes agent traces/tool calls; it did not establish ownership of durable external effects, source-of-record reconciliation, compensation, or evidence-backed business outcome closure. |
+| Daylite | [Official product page](https://daylite.ai/) and [architecture/integration docs](https://daylite.ai/docs) | 2026-07-27 | Public web/Docker edition; image is documented only as `latest` | No; image access/version pin and credentials were not available in this pass | Traced MCP proxy gating and SDK audit patterns. Published docs show per-tool allow/deny/human review, SHA-256 chaining, HMAC-SHA-256 records, and `/v1/audit/verify`; the SDK example emits audit events asynchronously. | The source does not establish whole-plan semantics or independent business-state verification. Product-page enforcement language and asynchronous SDK audit mode are distinct integration paths; no runtime behavior was independently tested. |
+| LangGraph | [Official interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts), [persistence](https://docs.langchain.com/oss/python/langgraph/persistence), and [official releases](https://github.com/langchain-ai/langgraph/releases) | 2026-07-27 | Python `langgraph` 1.2.9 | No local install; docs and release artifacts were inspectable | Inspected pause/resume, checkpoint history, replay, and side-effect guidance. The docs establish durable HITL primitives and explicitly require idempotent side effects because nodes/tasks may re-execute. | The application still defines semantic plans, approval binding, idempotency/reconciliation, compensation, and outcome verification. No integrated CommitLayer-equivalent contract was established. |
+| OPA | [Official documentation](https://www.openpolicyagent.org/docs) and [official releases](https://github.com/open-policy-agent/opa/releases) | 2026-07-27 | OPA v1.18.2 | No local install; interactive documentation and release artifacts were inspectable | Inspected evaluation of arbitrary structured JSON input and structured policy output. OPA can express plan-wide invariants when the application supplies the complete normalized plan/state. | OPA deliberately separates decision from enforcement; it does not own effect execution, reconciliation, compensation, or verification. |
+| Temporal | [Official documentation](https://docs.temporal.io/) and [official Python SDK repository](https://github.com/temporalio/sdk-python) | 2026-07-27 | Python SDK 1.27.2; platform docs current on access date | No local server/SDK install | Inspected durable workflow/activity responsibilities and Python SDK release metadata as the workflow component in the reference stack. It supplies durable orchestration primitives. | Business semantics, connector contracts, approval artifacts, reconciliation rules, and outcome evidence remain application-owned; combining Temporal with OPA does not itself establish the integrated wedge. |
+
+Phase 0 remains open until real installations/trials are run wherever accessible. The documentation pass narrows the test scripts but is not hands-on evidence and cannot establish a competitive gap by itself.
 
 ## 3. Category comparison
 

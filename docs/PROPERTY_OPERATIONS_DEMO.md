@@ -1,6 +1,6 @@
 # Property Operations reference demo
 
-Status: initial demo design; intentionally not an implementation specification for every endpoint.
+Status: Phase 1 walking skeleton implemented; Phase 2+ demo capabilities remain deferred.
 
 ## 1. Purpose
 

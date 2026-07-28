@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **planning gate — implementation not authorized**
+Status: **Phase 1 implemented — awaiting reviewer approval; later phases not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -69,7 +69,7 @@ Frontend commands are added only when a frontend exists. Kubernetes, Temporal, R
 
 ## Phase 0 — Product and competitive validation
 
-Status: [ ] not approved
+Status: [~] in progress — external interviews and hands-on product evidence remain open
 
 ### Goal
 
@@ -144,11 +144,48 @@ Several products claim policy, approvals, source-of-record verification, and sig
 
 - Revised planning package approval.
 
+### Progress record (2026-07-27)
+
+Phase 0 was executed only as research, contract paper probes, and planning-document updates. No repository scaffold, dependency, application code, connector, database, UI, or infrastructure was introduced.
+
+| Backlog item | Result | Status |
+|---|---|---|
+| VAL-01 | Official product pages, documentation, repositories, and release pages were re-inspected; the operational matrix now records version/edition, procedure, observed published evidence, ambiguity, and access date. No authenticated vendor trial or local installation was performed. | Partial — hands-on evidence remains open |
+| VAL-02 | Existing wedge, safe claims, buyer, ROI metrics, and kill criteria were rechecked. No external team interviews were available in this repository or execution environment. | Blocked on 5 interviews, including 2 qualifying action-taking-agent teams |
+| VAL-03 | The existing minimal action, verifier, and policy shapes were exercised on paper against the first Property Operations workflow and the two required ambiguity cases below. | Paper probe passed provisionally; backlog completion still depends on VAL-02 |
+
+#### Contract probe
+
+The following existing concepts were sufficient; no new generic abstraction was required:
+
+- `Action`: identity/version, semantic type, connector reference, actor reference, generic target, type-specific input, dependencies, preconditions, declared effects, risk/effect metadata, idempotency declaration, required evidence, and expected verifier reference.
+- `OutcomeVerifier`: versioned registration plus an expectation; it independently reads the source of record and returns an evidence-backed result.
+- Policy: versioned intent, authority, complete action graph, observations, and projections in; deterministic decision, risk, and findings out.
+
+Property-specific values remain inside the registered action input/target schema, adapter, policies, and verifier implementation. No `property_id`, `unit_id`, work-order field, vendor field, or tenant field is required by a generic type. The paper mapping used `work_order.create`, `vendor.dispatch`, and `tenant.notify`; the generic concepts needed were action, dependency, precondition, effect, idempotency, evidence, expectation, and policy finding. The formal paper pass was timed from 11:07 to 11:10 Europe/Istanbul (3 minutes), including the ambiguity checks and documentation of results.
+
+#### Ambiguity probes
+
+- **Plan mutation after approval:** changing the vendor, target, action input, cost, dependency, connector/schema version, policy bundle, or observed-state basis produces a new plan/change-set digest. The earlier approval no longer authorizes execution. Result: expressible with immutable revisions and digest-bound approval; no new model required.
+- **Timeout after external success:** a timed-out write response is not treated as failure or retried blindly. The connector reconciles using the stable idempotency identity and independent source-of-record state. A matched effect proceeds, confirmed absence permits a policy-governed retry, and an unknowable result stops for manual review. Result: expressible by the existing action idempotency metadata, connector reconciliation boundary, and separate verifier; actual provider behavior still requires a hands-on probe in a later Phase 0 session.
+
+#### Acceptance status
+
+| Criterion | Status | Evidence / remaining work |
+|---|---|---|
+| Two design partners rank cross-action correctness/outcome verification as material and inadequately handled | Not met | 0 of 5 required interviews and 0 of 2 qualifying design-partner confirmations are recorded |
+| Hands-on evidence finds a demonstrable gap, or decision is NO-GO/reposition | Not met | Documentation inspection is not hands-on evidence; private/vendor trial access and an executable reference-stack comparison remain open |
+| Compact action/verifier contracts express the first vertical without property fields in generic types | Met on paper | Contract and ambiguity probes above; implementation is intentionally deferred |
+| Safe public claims and kill criteria are explicit | Met | `docs/PRODUCT_ASSESSMENT.md` sections 1, 2, and 4 and `docs/COMPETITIVE_ANALYSIS.md` sections 1-2 explicitly limit the claim and define stop/reposition signals |
+| Product owner approves the decision and first implementation phase | Not met | Existing CONDITIONAL GO remains a recommendation; Phase 1 is not approved by this progress record |
+
+**Phase decision:** incomplete. Retain the prior **CONDITIONAL GO** recommendation only as a hypothesis. Do not start Phase 1 until the interview, hands-on evidence, and explicit product-owner gates are satisfied.
+
 ---
 
 ## Phase 1 — Property Operations walking skeleton
 
-Status: [ ] not approved
+Status: [x] implemented — awaiting reviewer approval
 
 ### Goal
 
@@ -239,6 +276,59 @@ scripts/check_architecture.py
 ### Dependencies
 
 - Phase 0 approved GO/CONDITIONAL GO.
+
+### Progress record (2026-07-27)
+
+The user’s explicit Phase 1 implementation instruction was treated as product-owner authorization of the existing CONDITIONAL GO. The unresolved Phase 0 interview and hands-on evidence risks remain recorded; they were not rewritten as completed.
+
+**Product-owner risk acceptance (2026-07-27):** the explicit direction to implement Phase 1 deliberately accepted proceeding without the still-missing Phase 0 interviews and hands-on vendor evidence. This decision of record does not convert those missing results into satisfied evidence, and they remain open before Phase 2.
+
+| Backlog item | Result | Status |
+|---|---|---|
+| WS-01 | Added the Python 3.12 `uv` workspace, architecture guard, accepted ADR records, `AGENTS.md`, and documented commands. | Complete |
+| WS-02 | Implemented exactly `Intent`, `Transaction`, `PlanRevision`, `Action`, `ActionDependency`, `PolicyFinding`, `ChangeSet`, and `AuditEvent`, with trusted actor sourcing, stable comparison digests, immutable revisions, DAG checks, and guarded transitions. | Complete |
+| WS-03 | Added the deterministic in-memory Property Operations seed with active work order `WO-41` and a narrow adapter outside generic packages. | Complete |
+| WS-04 | The same serialized two-action faulty plan reports direct success with two active work orders; protected preflight emits `incident.one_active_work_order.v1`, proposes revision 2 and a visible change set, then leaves one active work order and one qualified dispatch. | Complete |
+| WS-05 | A 20-plan safe corpus passed 20/20: 100% pass, 0% false block, 0% warning, and 0% unnecessary approval. | Complete |
+
+#### Acceptance status
+
+| Criterion | Result |
+|---|---|
+| Same serialized faulty plan drives both paths | Met; the end-to-end test and CLI report `same_serialized_faulty_plan: true` |
+| Direct path reports success but creates a duplicate effect | Met; `reported_success: true` with active work orders `WO-41` and `WO-42` |
+| Protected path detects, visibly revises, and leaves correct state | Met; original and replacement digests differ, the change set replaces create with update of `WO-41`, and final active-work-order count is 1 |
+| At least 95% of seeded safe plans pass | Met; 20/20 (100%), with no misses to hide or analyze |
+| Generic core contains no property import | Met; AST architecture check and unit test pass |
+| Clean-checkout commands and comparison are understandable | Met by the documented Python 3.12 `uv` commands and read-only JSON CLI; final reviewer approval remains pending |
+
+#### Review corrections (2026-07-28)
+
+- Non-remediable or multi-finding policy denials now transition from `PREFLIGHTING` to `BLOCKED`, append `POLICY_BLOCKED`, and execute no protected action. Empty findings transition to `READY`; only the single exercised state-backed conflict receives the Phase 1 safe revision.
+- Nested mappings and lists in entity JSON fields are recursively frozen, so immutable plans and artifacts cannot be changed through a nested reference.
+- Plan, action-envelope, and connector-envelope deserialization rejects unknown fields instead of silently dropping them. Type-specific action `input` remains domain-owned.
+- The redundant re-deserialization self-check was removed, and CLI output now labels the direct path `unsafe_demo_only: true`.
+- Multi-conflict automatic remediation remains deferred; Phase 1 safely blocks it instead of partially rewriting a plan.
+
+#### Validation results
+
+- `uv lock --check`: passed; 14 packages resolved.
+- `uv run ruff check .`: passed.
+- `uv run ruff format --check .`: passed; 27 files formatted.
+- `uv run mypy packages apps demo scripts tests`: passed; 25 source files.
+- `uv run pytest`: passed; 17 tests.
+- `uv run python scripts/check_architecture.py`: passed.
+- `uv run python -m apps.demo_cli`: passed; direct active count 2, protected active count 1, safe pass rate 1.0.
+- `git diff --check` and final Markdown/scope review are run after this status update.
+
+#### Boundaries and deviations
+
+- The expected `demo/property-operations` module is spelled `demo/property_operations` so it is an importable Python package; the architectural location and dependency direction are unchanged.
+- The optional HTTP API was omitted in favor of the permitted read-only CLI.
+- The final expected-outcome check is a narrow adapter-specific assertion, explicitly labeled as such; no generic verification framework or persisted `Verification` entity was introduced.
+- No PostgreSQL, worker/outbox, durable retry/reconciliation, compensation, approval entity, public SDK, LangGraph adapter, frontend, receipt chain/signature, Docker, broker, Temporal, Redis, Kubernetes, or hosted infrastructure was added.
+
+**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 1 approval before any Phase 2 work.
 
 ---
 

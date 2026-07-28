@@ -1,6 +1,6 @@
 # CommitLayer architecture
 
-Status: initial architecture proposal; no ADR is accepted until the planning gate is approved.
+Status: Phase 1 decisions accepted in `docs/adr/`; later-phase architecture remains proposed.
 
 ## 1. Architectural drivers
 
