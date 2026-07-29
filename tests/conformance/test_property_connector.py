@@ -10,6 +10,7 @@ from demo.property_operations.connector import build_property_connector
 from demo.property_operations.domain.phase3_plans import build_phase3_plan_json
 from demo.property_operations.domain.phase4_plans import build_phase4_plan_json
 from demo.property_operations.scenario.phase2_demo import phase2_intent
+from demo.property_operations.seed import reset_provider
 from packages.application import deserialize_plan
 from packages.connector_sdk import (
     LeasedCompensation,
@@ -28,7 +29,7 @@ NOW = datetime(2026, 7, 29, 9, 0, tzinfo=UTC)
 
 
 def _reset(provider_url: str) -> None:
-    httpx.post(f"{provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(provider_url)
 
 
 def test_property_manifest_registration_preflight_and_projection_conform(

@@ -6,12 +6,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
-
 from demo.property_operations.adapter import InMemoryPropertyAdapter
 from demo.property_operations.connector import build_property_connector
 from demo.property_operations.domain.phase4_plans import build_phase4_plan_json
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
+from demo.property_operations.seed import reset_provider
 from packages.application.compensation import run_compensation_once
 from packages.application.execution import run_worker_once
 from packages.application.verification import (
@@ -319,8 +318,7 @@ def render_phase4_report(result: dict[str, Any]) -> str:
 
 
 def _reset_provider(provider_url: str) -> None:
-    response = httpx.post(f"{provider_url.rstrip('/')}/reset", timeout=2.0)
-    response.raise_for_status()
+    reset_provider(provider_url)
 
 
 __all__ = [

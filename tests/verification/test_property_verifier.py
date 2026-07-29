@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import httpx
 import pytest
 
 from demo.property_operations.scenario.phase4_demo import (
@@ -10,6 +9,7 @@ from demo.property_operations.scenario.phase4_demo import (
     prepare_phase4_transaction,
     verify_outcome,
 )
+from demo.property_operations.seed import reset_provider
 from packages.persistence_postgres import DurableExecutionRepository
 
 NOW = datetime(2026, 7, 28, 17, 0, tzinfo=UTC)
@@ -30,7 +30,7 @@ def test_connector_verifier_persists_explicit_outcomes(
     mode: str,
     expected: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     workspace = f"phase4-verifier-{mode}"
     transaction = f"{workspace}:transaction"
     prepare_phase4_transaction(

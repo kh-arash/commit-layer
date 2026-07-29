@@ -23,6 +23,8 @@ A commit request contains only the expected plan digest. It cannot replace or ed
 
 A manifest declaration is a claim, not proof. Conformance tests and independent provider observation remain required. Changing a connector/action/verifier version or schema invalidates any projection or approval that pinned the earlier digest.
 
+`packages/application` is itself a consumer of `packages/connector_sdk`; connector-contract compatibility therefore protects both external connector authors and CommitLayer's internal orchestration engines.
+
 ## Deprecation process
 
 1. Mark the old Python symbol or manifest version deprecated in release notes and documentation.

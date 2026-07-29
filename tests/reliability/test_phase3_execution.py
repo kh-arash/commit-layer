@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import Engine
 
@@ -12,6 +13,7 @@ from demo.property_operations.scenario.phase3_demo import (
     prepare_phase3_transaction,
     run_phase3_demo,
 )
+from demo.property_operations.seed import reset_provider
 from packages.application import deserialize_plan
 from packages.application.execution import ProviderEffect, WorkerCrash, run_worker_once
 from packages.persistence_postgres import (
@@ -106,9 +108,7 @@ def test_crash_before_provider_call_reconciles_absent_before_safe_retry(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="crash-before",
@@ -149,9 +149,7 @@ def test_timeout_before_effect_reconciles_absent_then_retries_same_key(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="timeout-before",
@@ -193,9 +191,7 @@ def test_crash_after_local_commit_does_not_repeat_confirmed_action(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="crash-after-commit",
@@ -233,9 +229,7 @@ def test_commit_rechecks_provider_preconditions_before_write(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="precondition-race",
@@ -260,9 +254,7 @@ def test_absent_reconciliation_stops_at_bounded_retry_limit(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="bounded-absent",
@@ -341,9 +333,7 @@ def test_fresh_repository_instance_resumes_durable_in_flight_attempt(
     phase3_engine: Engine,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     prepare_phase3_transaction(
         phase3_repository,
         workspace_id="fresh-repository-restart",
@@ -389,9 +379,7 @@ def test_confirmed_key_collision_contains_loser_without_breaking_worker_processi
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    import httpx
-
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     workspace = "confirmed-collision"
     transaction_ids = ("confirmed-collision:first", "confirmed-collision:second")
     for transaction_id in transaction_ids:

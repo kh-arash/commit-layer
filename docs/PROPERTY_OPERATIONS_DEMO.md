@@ -1,6 +1,6 @@
 # Property Operations reference demo
 
-Status: Phases 1 and 2 approved; Phase 3 implemented and awaiting review; Phase 4+ remains deferred.
+Status: Phases 1–5 approved; Phase 6 implemented and awaiting design-partner review; Phase 7+ remains deferred.
 
 ## 1. Purpose
 

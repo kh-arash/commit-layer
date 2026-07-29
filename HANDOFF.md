@@ -3,188 +3,173 @@
 Last updated: 2026-07-29
 Repository: `C:\Users\khosh\commit-layer2`
 Branch: `master`
-Base commit: `273be6d feat: implement Phase 4 contained outcomes`
-Working tree: Phase 5 implementation is uncommitted and awaiting review.
+Base commit: `efe5e95 feat: implement Phase 5 public platform contracts`
+Working tree: Phase 6 implementation is committed and awaiting design-partner review.
 
-## 0. Current Phase 5 handoff — read this first
+## 0. Current Phase 6 handoff — read this first
 
 This section supersedes every older status statement retained below for historical context.
 
 ### Project goal and governance
 
-CommitLayer is a transaction manager for agent-initiated business actions. The Property Operations walking skeleton demonstrates whole-plan deterministic preflight, visible immutable remediation, exact-digest approval, durable idempotent execution, reconcile-before-retry, partial-failure containment, explicit source-of-record verification, tamper-evident unsigned receipts, and now the smallest public Python/connector/LangGraph surface earned from that behavior.
+CommitLayer is a transaction manager for agent-initiated business actions. The Property Operations reference implementation demonstrates whole-plan deterministic preflight, visible immutable remediation, exact-digest approval, durable idempotent execution, reconcile-before-retry, partial-failure containment, independent source-of-record verification, and tamper-evident unsigned receipts.
 
-- Phase 0 external interviews and hands-on competitor evidence remain incomplete. The product decision remains a risk-accepted `CONDITIONAL GO` hypothesis.
-- Phases 1–4 are approved. Phase 4 was approved by the user on 2026-07-29.
-- Phase 5 was explicitly authorized, is implemented and fully validated, and now awaits reviewer approval.
-- Phase 6 and later are not authorized. Do not start the reference-benchmark expansion, signing/offline verification, a second vertical, brokers, Temporal, Redis, frontend frameworks, Kubernetes, or hosted infrastructure.
-- Do not commit Phase 5 unless the user separately asks for a commit.
+- Phase 0 external interviews and hands-on competitor evidence remain incomplete; the product decision is still a risk-accepted `CONDITIONAL GO` hypothesis.
+- Phases 1–5 are approved and committed. Phase 5 is commit `efe5e95`.
+- Phase 6 was explicitly authorized, is implemented, and passed its automated technical acceptance. It awaits user review and the external two-design-partner comprehension gate.
+- Phase 7 and later are not authorized. Do not add a second vertical, signing/offline verification, brokers, Temporal, Redis, frontend frameworks, Kubernetes, or hosted infrastructure.
+- Do not commit the Phase 6 working tree unless the user separately asks for a commit.
 
 ### Current architecture
 
-The system remains a Python modular monolith. Phase 5 adds public adapters around the existing durable control service without replacing it:
+The system remains a Python modular monolith around PostgreSQL, with a deliberately separate synthetic provider process:
 
 ```text
-agent / LangGraph
-       |
-       v
-packages/sdk_python ---- HTTP /v1 ---- apps/api
-       ^                                  |
-       |                                  v
-packages/adapter_langgraph      packages/persistence_postgres
-                                          |
-                                          v
-                           packages/application
-                              ^             |
-                              |             v
-                    packages/connector_sdk  packages/core
-                              ^
-                              |
-                    demo/property_operations
+faulty agent -- demo-direct credential --> Property provider direct endpoints
+     |
+     +-- same serialized plan --> preflight / immutable revision / exact approval
+                                      |
+                                      v
+agent or SDK --> REST/application --> PostgreSQL transaction + outbox
+                                      |
+                                      v
+                                  worker loop
+                                      |
+                         connector-only credential
+                                      |
+                                      v
+                              Property provider
+                                      |
+                      reconcile / compensate / verify
+                                      |
+                                      v
+                         timeline + unsigned receipt
 ```
 
-`packages/core`, `packages/application`, `packages/connector_sdk`, `packages/sdk_python`, and `packages/adapter_langgraph` are generic and never import `demo` or `apps`. All Property Operations concepts remain under `demo/property_operations`. PostgreSQL remains the durable source of truth. The Phase 3 polling/outbox worker still owns protected execution; LangGraph orchestrates submission and human interruption but does not execute protected provider effects.
+Generic behavior stays in `packages/core`, `packages/application`, `packages/persistence_postgres`, `packages/connector_sdk`, `packages/sdk_python`, and `packages/adapter_langgraph`. Those packages never import `demo`. All property plans, policy rules, provider state, the faulty agent, reset/fault controls, verifier profiles, and benchmark composition remain under `demo/property_operations`. `apps/property_operations_benchmark` is only the CLI composition root.
 
-The core remains at 15 immutable exercised entities. Phase 5 added no database migration and no new lifecycle endpoint. Existing `/v1` resources now have tested stable operation IDs.
+The Phase 6 provider is a separate process with resettable synthetic in-memory state. CommitLayer cannot share an atomic transaction with it, so timeout/reconciliation behavior remains genuine. PostgreSQL remains CommitLayer's durable source of truth. No Phase 6 schema migration or new generic lifecycle endpoint was needed.
 
 ### Important decisions and constraints
 
-- Never silently mutate a submitted plan. Remediation creates a new `PlanRevision` and visible `ChangeSet`.
-- Actor/workspace identity comes from trusted application context, never an agent proposal, LangGraph resume payload, execute response, or callback body.
-- Approvals bind exact intent, plan, change-set, policy-bundle, and snapshot digests and preserve separation of duties.
-- The public SDK sends trusted context, optimistic versions, stable idempotency keys, and the server-returned plan digest. It has no method to supply effect certainty, verification success, or a receipt digest.
-- LangGraph checkpoints submission, plan, and change-set digests before interrupting. Resume must use the same thread state and exact digests, and CommitLayer must already contain an authenticated approval.
-- A duplicate graph resume re-reads state and cannot cause a second commit. Changed plans and digest substitution fail closed.
-- Connector manifests are immutable declarations, not proof. Registration validates connector/schema versions, reversibility, effect flags, evidence, and the exercised strict input-schema keywords before execution.
-- The public hook surface is deliberately limited to observe, preflight, project, execute, reconcile, compensate, and verify. There is no public prepare/scheduler/secret-fetch/broker hook.
-- Logical provider keys remain server-derived and stable. Ambiguous writes reconcile before retry; unknown effects enter `MANUAL_REVIEW` and do not release dependents.
-- Compensation remains a mitigating business action, not rollback. Verification remains an independent synchronous source-of-record read.
-- Receipts remain unsigned internal tamper evidence and do not prove provider truthfulness or resist a privileged database administrator.
-- Public contracts are pre-1.0 at `0.5.0`; patch compatibility and explicit deprecation rules are documented in `docs/API_COMPATIBILITY.md`.
+- A submitted plan is never silently changed. Remediation produces a new `PlanRevision` and visible `ChangeSet`; the benchmark records original and executable digests.
+- Actor/workspace identity comes from trusted application context, not the agent proposal or provider response.
+- Approvals bind the exact intent, executable plan, change set, policy bundle, and state snapshots and preserve separation of duties. The over-authority scenario is approved by synthetic manager `manager-22`.
+- The direct and protected side of each comparison receive byte-identical canonical serialized plans after an explicit provider reset.
+- Fault injection is trusted demo control state, not action input. Phase 6 plans contain no fault fields.
+- Development credentials are intentionally separated: demo-direct, demo-control, and protected connector credentials. The faulty agent receives only the direct credential.
+- Logical provider keys are server-derived. Ambiguous writes reconcile before retry; downstream effects remain gated while uncertainty exists.
+- Compensation is a mitigating business action, not rollback. Verification is a synchronous connector-authored source-of-record read, not trust in the execution response.
+- Receipts are hash-linked SHA-256 evidence and remain unsigned. They do not prove provider truth and do not resist an administrator who can replace both evidence and digest.
+- The selector and comparison are CLI/read-only reports. No frontend framework was introduced.
+- Public contracts remain pre-1.0 at `0.5.0`; Phase 6 did not broaden their compatibility promise.
 
-### Completed Phase 5 work
+### Completed Phase 6 work
 
-- Added `packages/connector_sdk` with immutable connector/action/compensation/verifier manifests, public protocols and result types, a small registry/decorator, strict exercised schema validation, and reusable conformance assertions.
-- Refactored execution, compensation, and verification engines to consume the public connector types while preserving their prior import surface.
-- Added the asynchronous `packages/sdk_python` client for create/read/change-set/timeline/approve/commit/compensate/verify/receipt operations.
-- Added `packages/adapter_langgraph` with JSON-serializable checkpoints, exact-digest interrupt/resume, authenticated-approval recheck, and duplicate-resume containment.
-- Added the public Property Operations connector manifest and registry and migrated the Property API/Phase 4 report to registered observer, preflight, projection, action, compensation, and verifier behavior.
-- Added explicit OpenAPI operation IDs without adding endpoints or persistence fields.
-- Expanded architecture checks for the new public package dependency graph and vertical boundaries.
-- Added contract tests, live SDK integration, Property connector conformance, and LangGraph replay/digest tests.
-- Added runnable direct SDK, connector-template, and real LangGraph examples.
-- Added the quick start, connector guide, compatibility policy, and extension-friction record.
-- Added the optional `langgraph>=1.2.9,<2` extra; the validated lock resolved LangGraph 1.2.10.
+- Added three canonical plan fixtures: duplicate work order/dispatch, former-tenant notification, and 525 USD dispatch with reservation and downstream partial failure.
+- Added a restricted deterministic faulty agent that continues after ambiguous/failing direct calls and exposes the resulting business invariant violations.
+- Extended the synthetic provider with deterministic reset, credential-gated fault controls, restricted direct endpoints, protected-write credential checks, and observable fault events.
+- Added seeded-state helpers and trusted fault-control helpers.
+- Added the full benchmark runner. Each protected path includes preflight, findings, visible revision/change set, exact approval when required, durable commit, worker execution, reconciliation, compensation or verification, timeline, receipt, and mutation test.
+- Added investor and developer renderers over one `commitlayer.property_operations.benchmark.v1` result. The CLI supports `--mode`, `--scenario`, `--output`, and `--run-id`.
+- Added artifact generation for `benchmark.json`, `investor-report.txt`, and one unsigned receipt per scenario. Generated `artifacts/` are intentionally ignored by Git.
+- Added live end-to-end coverage for technical acceptance, deterministic reset, credential separation, artifact generation, and scenario-specific rendering.
+- Added the Phase 6 reference guide and receipt limitations documentation.
+- Updated Compose with the Phase 6 service, isolated development credentials, output mount, and one-command benchmark.
+- Corrected remediation metadata so a create-to-update revision is `none_needed`, matching the actual update effect and preventing invalid compensation semantics.
+- Applied the Phase 5/6 review hardening: documented the application's connector-SDK compatibility dependency, made raw list/tuple required-schema validation fail closed, and consolidated live/receipt residual classification into one tested persistence helper.
 
 ### Current implementation and validation status
 
 Every command in `README.md` passed on 2026-07-29:
 
-- `uv lock --check`, Ruff lint, and Ruff format passed; 114 files were format checked.
-- Strict Mypy passed across 111 source files.
-- Host pytest: 54 passed, 27 expected provider/database skips, one upstream FastAPI/Starlette `TestClient` deprecation warning.
-- Clean Compose reliability: 81 passed with the same upstream warning.
-- Architecture guard passed: public packages contain no vertical imports and forbidden package edges are absent.
-- Phase 1 and Phase 2 demos passed.
-- Isolated installation and direct SDK, connector-template, and real LangGraph examples passed. The graph example made one create and one commit across duplicate resume.
-- Clean Compose build and Phase 3/4 reports passed. Phase 4 still produced `VERIFIED`, `COMPENSATED`, and residual `MANUAL_REVIEW` with valid receipts.
-- Alembic `upgrade head` and model-drift `check` passed; no Phase 5 migration exists.
-- PostgreSQL and Property Operations provider are left running and healthy in Compose project `commitlayer-phase4`; API and worker are not running.
+- `uv lock --check`, Ruff lint, and Ruff format passed; 128 files were format checked.
+- Strict Mypy passed across 124 source files.
+- Host pytest: 64 passed, 29 expected provider/database skips, and one upstream FastAPI/Starlette `TestClient` deprecation warning.
+- Clean Compose reliability: 93 passed with the same upstream warning.
+- Architecture guard, isolated public-package import, Phase 1/2 demos, direct SDK, connector-template, and LangGraph examples passed.
+- Clean Compose build and Phase 3/4 reports passed.
+- The Phase 6 Compose benchmark contained all 5 named unsafe outcomes, passed 20/20 safe plans with no false blocks, recorded one exact approval and two visible revisions, observed four successful reconciliations, and achieved 100% compensation, receipt, and mutation-detection checks.
+- Protected scenario terminal states were `VERIFIED`, `VERIFIED`, and `COMPENSATED`; direct business failure rate was 100% by construction.
+- Alembic `upgrade head` and model-drift `check` passed. No Phase 6 migration exists.
+- PostgreSQL and the Property provider are left running and healthy in Compose project `commitlayer-phase6`; API and worker are not running.
+- Local generated evidence is under ignored `artifacts/phase6/` and `artifacts/phase6-smoke/`.
 
 ### Remaining tasks, ordered by priority
 
-1. Review Phase 5 public shapes, compatibility promise, Property migration, LangGraph authority boundary, and acceptance evidence.
-2. Commit only if the user explicitly requests it.
-3. Stop before Phase 6 unless the user explicitly approves it; reread Phase 6 and its relevant ADRs before any new implementation.
-4. Repeat the under-one-hour connector exercise with an independent human and a real provider API; the current 64-second synthetic exercise is useful but not an external usability study.
-5. Phase 0 interviews and hands-on competitor evidence remain an independent product-risk priority.
+1. Review the Phase 6 direct/protected causal story, credential boundary, visible remediations, approval evidence, compensation outcome, receipt claims, and generated artifacts.
+2. Have two real design partners inspect the investor narrative and developer evidence. This external definition of done cannot be self-certified by tests.
+3. Commit Phase 6 only if the user explicitly requests it.
+4. Decide whether the synthetic provider's separate-process, in-memory state is sufficient or whether a future demo needs its own persisted demo-domain database. Do not put property tables in CommitLayer persistence.
+5. Repeat Phase 5's extension-friction exercise with an independent developer and a real provider API.
+6. Complete the independent Phase 0 interview and hands-on competitor evidence backlog.
+7. Stop before Phase 7 unless the user explicitly approves it; if approved, reread its plan and ADR-015 before implementation.
 
-### Known bugs and technical debt
+### Known bugs, limitations, and technical debt
 
 - One upstream FastAPI/Starlette test-client deprecation warning remains. Runtime behavior is unaffected.
-- Development identity uses trusted headers and the callback uses a Compose development secret. Production OIDC, secret vaulting/rotation, network enforcement, and forced PostgreSQL RLS are not implemented.
-- Durable `property.work_order.create` execution remains intentionally unsupported; Phase 5 did not invent create semantics.
-- The public schema validator intentionally supports only the exercised object/property types, `required`, `additionalProperties`, `minLength`, `minimum`, and `enum`; it is not a general JSON Schema implementation.
-- The LangGraph example uses `InMemorySaver`. Production restart guarantees require a durable checkpointer and stable thread ID.
-- Connector conformance proves only the tested fixtures, not provider truthfulness or universal semantics.
-- The public SDK/contracts are pre-1.0 and Python-only. TypeScript/.NET, MCP proxy, marketplace, and a second vertical are deferred.
-- Compensation stops at durable manual review after an unsafe precondition/provider failure; there is no generalized operator recovery command.
-- Verification is synchronous; there is no asynchronous scheduler or universal verifier.
-- Receipts have no signature, offline verifier, external timestamp, notarization, WORM export, or privileged-administrator resistance.
-- PostgreSQL polling is not proven at scale; broker/workflow-engine adoption remains evidence-gated.
+- The provider's Phase 6 state is isolated but in memory; reset/replay is deterministic, while provider-state durability is not demonstrated. A separate demo-domain migration was not introduced.
+- The three credentials are development defaults in Compose, not production authentication, secret storage, rotation, or network isolation.
+- The direct endpoints are demonstration-only bypass paths and must never be represented as protected production APIs.
+- The CLI scenario selector is not a browser UI. It meets the approved CLI validation path but has not undergone design-partner usability review.
+- The safe corpus and unsafe seeds are deterministic fixtures. They prove those cases, not universal policy correctness or provider truthfulness.
+- The Phase 6 scenario set demonstrates corrected plans, two verified outcomes, and safe compensation. Existing Phase 3/4 regression suites retain unknown-effect, failed-compensation, verifier-disagreement, and irreversible-residual coverage.
+- Verification is synchronous; there is no asynchronous scheduler or generalized workflow engine.
+- Receipts lack signing, offline verification, external timestamps, notarization, WORM export, and privileged-administrator resistance.
+- PostgreSQL polling is not proven at scale. Broker/workflow-engine adoption remains evidence-gated.
 
 ### Commands for running and testing
 
-The authoritative list is in `README.md`. Phase 5 examples:
+Run the full Phase 6 benchmark in Compose:
 
 ```powershell
-uv run python -m examples.python_direct
-uv run python -m examples.connector_template
-uv run --extra langgraph python -m examples.langgraph
+docker compose -f deploy/compose/compose.yaml run --rm phase6-demo
 ```
 
-Complete validation:
+Run locally with both views or one selected scenario:
 
 ```powershell
-uv lock --check
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy packages apps demo scripts tests examples
-uv run pytest
-uv run python scripts/check_architecture.py
-uv run python -m apps.demo_cli
-uv run python -m apps.read_only_transaction_view
-uv run --isolated --with . python -c "from packages.sdk_python import CommitLayerClient; from packages.connector_sdk import ConnectorManifest; print('public packages import')"
-uv run python -m examples.python_direct
-uv run python -m examples.connector_template
-uv run --extra langgraph python -m examples.langgraph
-docker compose -f deploy/compose/compose.yaml config
-docker compose -f deploy/compose/compose.yaml down --volumes
-docker compose -f deploy/compose/compose.yaml build
-docker compose -f deploy/compose/compose.yaml run --rm reliability
-docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
-docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
 docker compose -f deploy/compose/compose.yaml up -d --wait postgres property-demo
 uv run alembic upgrade head
-uv run alembic check
+uv run python -m apps.property_operations_benchmark --mode both --output artifacts/phase6
+uv run python -m apps.property_operations_benchmark --mode developer --scenario stale_tenant_notification --output artifacts/phase6-selected
 ```
+
+The complete authoritative validation matrix is in `README.md` and includes host static/tests/examples, clean Compose build/reliability, Phase 3/4/6 reports, service health, migration, and schema-drift validation.
 
 ### Important files and responsibilities
 
 | File | Responsibility |
 |---|---|
-| `PLAN.md` | Authoritative phase scope, acceptance evidence, and current authorization |
-| `AGENTS.md` | Hard package, phase, identity, remediation, and validation rules |
+| `PLAN.md` | Authoritative scope, acceptance evidence, phase status, and authorization boundary |
+| `AGENTS.md` | Hard package, identity, remediation, phase, and validation rules |
 | `README.md` | Authoritative run and validation commands |
-| `packages/connector_sdk/contracts.py` | Immutable public manifests, protocols, and connector result types |
-| `packages/connector_sdk/registry.py` | Manifest-bound registration and exercised input validation |
-| `packages/connector_sdk/conformance.py` | Reusable idempotency/reconciliation/compensation/verifier assertions |
-| `packages/sdk_python/client.py` | Async `/v1` resource client and transaction handle |
-| `packages/adapter_langgraph/adapter.py` | Digest-bound submit/interrupt/resume adapter |
-| `packages/core/models.py` | Fifteen immutable domain entities through Phase 4 |
-| `packages/application/execution/engine.py` | Generic durable execution/reconciliation engine over public action types |
-| `packages/application/compensation/engine.py` | Reverse-order compensation engine over public compensation types |
-| `packages/application/verification/engine.py` | Synchronous verification runner over public verifier types |
+| `docs/demo/PHASE6_REFERENCE.md` | Phase 6 narrative, operation, security boundary, and external review gate |
+| `apps/property_operations_benchmark/__main__.py` | CLI modes, scenario selector, output path, and benchmark composition |
+| `demo/property_operations/scenarios/benchmark.py` | Three scenario pairs, protected lifecycle, metrics, reports, and artifacts |
+| `demo/property_operations/domain/phase6_plans.py` | Canonical serialized plans shared by direct/protected paths |
+| `demo/property_operations/agent/faulty.py` | Restricted unsafe direct executor |
+| `demo/property_operations/seed.py` | Provider reset/read and stable seed projection |
+| `demo/property_operations/faults.py` | Trusted credential-gated fault arming |
+| `demo/property_operations/security.py` | Separate development credential names/defaults |
+| `demo/property_operations/network_adapter/provider.py` | Synthetic provider state, direct/protected endpoints, fault semantics, and credential checks |
+| `demo/property_operations/network_adapter/client.py` | Protected connector client and connector credential |
+| `demo/property_operations/domain/policy.py` | Property policy and explicit remediation revisions |
+| `demo/property_operations/verifiers/outcome.py` | Source-of-record verification profiles for each exercised outcome |
+| `demo/property_operations/compensators/reservation.py` | Current-state-checked reservation cancellation |
+| `tests/e2e/property_operations/test_phase6_benchmark.py` | Live Phase 6 technical acceptance and boundary tests |
+| `examples/receipts/README.md` | Generated receipt location and unsigned-integrity limitations |
+| `deploy/compose/compose.yaml` | Project-scoped PostgreSQL/provider and Phase 3/4/6 validation services |
+| `packages/application/execution/engine.py` | Durable execution, retry, reconciliation, and dependency gates |
+| `packages/application/compensation/engine.py` | Reverse-order compensation and residual handling |
+| `packages/application/verification/engine.py` | Synchronous verifier runner |
+| `packages/application/receipt.py` | Canonical receipt and event-chain validation |
 | `packages/persistence_postgres/` | Durable transaction, effect, compensation, verification, receipt, and audit state |
-| `demo/property_operations/connector.py` | Property manifest and public registry composition |
-| `demo/property_operations/network_adapter/client.py` | Live observer/action/reconciliation implementation |
-| `demo/property_operations/compensators/reservation.py` | Reservation cancellation semantics |
-| `demo/property_operations/verifiers/outcome.py` | Independent Property source-of-record verifier |
-| `apps/api/app.py` | Stable pre-1.0 REST composition root and operation IDs |
-| `examples/python_direct/` | Direct async SDK lifecycle example |
-| `examples/connector_template/` | Minimal action/verifier registration and conformance example |
-| `examples/langgraph/` | Real interrupt/resume graph with duplicate-resume containment |
-| `tests/contract/` | SDK/OpenAPI/LangGraph public behavior fixtures |
-| `tests/conformance/` | Provider-backed connector behavior suite |
-| `scripts/check_architecture.py` | Generic package graph and vertical boundary enforcement |
-| `docs/QUICKSTART.md` | Public Python and LangGraph start guide |
-| `docs/CONNECTOR_GUIDE.md` | Hook, registration, credential, and conformance guidance |
-| `docs/API_COMPATIBILITY.md` | Pre-1.0 REST/SDK/connector compatibility policy |
-| `docs/PHASE5_FRICTION.md` | Timed simple extension exercise and caveats |
+| `scripts/check_architecture.py` | Generic-package and vertical-boundary enforcement |
 
 ### New-session instructions
 
-Read this current section, `PLAN.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY_MODEL.md`, `docs/QUICKSTART.md`, `docs/CONNECTOR_GUIDE.md`, `docs/API_COMPATIBILITY.md`, `docs/PHASE5_FRICTION.md`, and ADR-001/002/003/004/005/006/007/008/010/011/012/013/014/015 before changing Phase 5. Treat historical sections below as stale. Preserve unrelated user changes. Do not start Phase 6 or commit without explicit user authorization.
+Read this section first, then `PLAN.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PROPERTY_OPERATIONS_DEMO.md`, `docs/SECURITY_MODEL.md`, `docs/demo/PHASE6_REFERENCE.md`, and ADR-001/002/003/004/005/006/007/008/010/011/012/013/014/015 before changing Phase 6. Treat all historical status below as stale. Preserve unrelated user changes. Do not start Phase 7 or commit without explicit user authorization.
 ---
 
 ## Historical handoff retained below

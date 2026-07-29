@@ -127,6 +127,14 @@ PROPERTY_CONNECTOR_MANIFEST = ConnectorManifest(
                         "type": "string",
                         "enum": ["normal", "disagreement", "stale", "read_error"],
                     },
+                    "profile": {
+                        "type": "string",
+                        "enum": [
+                            "reservation_notification",
+                            "dispatch_notification",
+                            "notification",
+                        ],
+                    },
                 },
             ),
             evidence_fields=("source", "observed_at", "projection"),

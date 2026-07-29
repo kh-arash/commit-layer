@@ -17,6 +17,7 @@ from packages.connector_sdk import (
     RegistrationError,
     assert_manifest_contract,
 )
+from packages.connector_sdk.registry import _validate_input
 from packages.core import Action
 from packages.persistence_postgres import DurableExecutionRepository
 from packages.sdk_python import CommitLayerClient
@@ -111,6 +112,11 @@ def test_registry_rejects_manifest_drift_and_invalid_declared_input() -> None:
             replace(valid, reversibility="irreversible"),
             idempotency_key="ticket:leak",
         )
+
+
+def test_input_validation_checks_required_fields_from_a_raw_list_schema() -> None:
+    with pytest.raises(RegistrationError, match="lacks required fields"):
+        _validate_input({}, {"required": ["incident_key"], "properties": {}})
 
 
 def test_openapi_operation_ids_and_resource_paths_are_stable() -> None:

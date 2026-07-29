@@ -11,6 +11,7 @@ from demo.property_operations.scenario.phase4_demo import (
     prepare_phase4_transaction,
     run_phase4_demo,
 )
+from demo.property_operations.seed import reset_provider
 from packages.application.compensation import run_compensation_once
 from packages.persistence_postgres import DurableExecutionRepository
 
@@ -52,7 +53,7 @@ def test_irreversible_notification_is_blocked_without_reservation_gate(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     result = prepare_phase4_transaction(
         phase3_repository,
         workspace_id="phase4-gate",
@@ -70,7 +71,7 @@ def test_failed_compensation_and_unsafe_race_are_durable_manual_review(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     failed_workspace = "phase4-cancel-failure"
     failed_tx = "phase4-cancel-failure:transaction"
     prepare_phase4_transaction(
@@ -98,7 +99,7 @@ def test_failed_compensation_and_unsafe_race_are_durable_manual_review(
     assert failed["compensations"][0]["state"] == "MANUAL_REVIEW"
     assert failed["compensations"][0]["residual_effect"] is True
 
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     race_workspace = "phase4-cancel-race"
     race_tx = "phase4-cancel-race:transaction"
     prepare_phase4_transaction(

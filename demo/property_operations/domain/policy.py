@@ -78,6 +78,7 @@ def propose_safe_revision(
                 semantic_type="property.work_order.update",
                 target={"kind": "work_order", "external_id": target_id},
                 declared_effects=({"type": "update", "resource_kind": "work_order"},),
+                reversibility="none_needed",
             )
         )
     replacement = PlanRevision(
@@ -433,6 +434,7 @@ def propose_phase2_revision(
                     semantic_type="property.work_order.update",
                     target={"kind": "work_order", "external_id": target_id},
                     declared_effects=({"type": "update", "resource_kind": "work_order"},),
+                    reversibility="none_needed",
                 )
             )
             changes.append(

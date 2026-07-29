@@ -1,4 +1,4 @@
-"""Property Operations network adapter; public SDK extraction remains deferred."""
+"""Property Operations implementation of the public connector action contracts."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from demo.property_operations.security import CONNECTOR_HEADER, connector_credential
 from packages.connector_sdk import (
     AmbiguousProviderOutcome,
     ProviderEffect,
@@ -16,9 +17,16 @@ from packages.core import Action, StateSnapshot
 
 
 class PropertyNetworkAdapter:
-    def __init__(self, base_url: str, *, timeout_seconds: float = 0.05) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout_seconds: float = 0.05,
+        credential: str | None = None,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout_seconds
+        self._credential = credential or connector_credential()
 
     def preconditions_hold(self, action: Action) -> bool:
         supported_types = {
@@ -91,7 +99,10 @@ class PropertyNetworkAdapter:
         )
 
     def execute(self, action: Action, *, idempotency_key: str) -> ProviderEffect:
-        headers = {"Idempotency-Key": idempotency_key}
+        headers = {
+            "Idempotency-Key": idempotency_key,
+            CONNECTOR_HEADER: self._credential,
+        }
         payload: dict[str, object]
         if action.semantic_type == "property.work_order.update":
             target_id = str(action.target["external_id"])

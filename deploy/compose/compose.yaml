@@ -1,4 +1,4 @@
-name: commitlayer-phase4
+name: commitlayer-phase6
 
 x-app: &app
   build:
@@ -9,6 +9,9 @@ x-app: &app
     COMMITLAYER_TEST_DATABASE_URL: postgresql+psycopg://commitlayer:commitlayer@postgres:5432/commitlayer
     PROPERTY_PROVIDER_URL: http://property-demo:8011
     PROPERTY_CALLBACK_SECRET: phase3-development-secret
+    PROPERTY_CONNECTOR_CREDENTIAL: phase6-connector-development-secret
+    PROPERTY_DEMO_CONTROL_CREDENTIAL: phase6-control-development-secret
+    PROPERTY_DEMO_DIRECT_CREDENTIAL: phase6-direct-development-secret
 
 services:
   postgres:
@@ -106,5 +109,18 @@ services:
       property-demo:
         condition: service_healthy
 
+  phase6-demo:
+    <<: *app
+    command: ["uv", "run", "python", "-m", "apps.property_operations_benchmark", "--mode", "investor", "--output", "artifacts/phase6"]
+    environment:
+      <<: *app-env
+      COMMITLAYER_DEMO_WORKSPACE: compose-phase6-demo
+    volumes:
+      - ../../artifacts:/workspace/artifacts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      property-demo:
+        condition: service_healthy
 volumes:
   commitlayer_postgres:

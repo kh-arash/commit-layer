@@ -1,6 +1,6 @@
 # CommitLayer architecture
 
-Status: Phases 1–5 implemented; Phase 6 and later architecture remains proposed.
+Status: Phases 1–5 approved; Phase 6 implemented and awaiting design-partner review; Phase 7 and later architecture remains proposed.
 
 ## 1. Architectural drivers
 

@@ -25,6 +25,9 @@ from .models import (
     TransactionRow,
     VerificationRow,
 )
+from .residuals import is_residual_effect
+
+_RECEIPT_RESIDUAL_STATES = frozenset({"MANUAL_REVIEW"})
 
 
 class ReceiptStore(RepositoryBase):
@@ -178,16 +181,12 @@ class ReceiptStore(RepositoryBase):
         for effect in effects:
             action = action_by_id[effect.action_id]
             compensation = compensation_by_effect.get(effect.id)
-            residual = effect.certainty in {"probable", "unknown"} or (
-                transaction.state == "MANUAL_REVIEW"
-                and effect.certainty == "confirmed"
-                and (
-                    action.reversibility in {"irreversible", "unknown"}
-                    or (
-                        action.reversibility == "compensable"
-                        and (compensation is None or compensation.state != "COMPENSATED")
-                    )
-                )
+            residual = is_residual_effect(
+                certainty=effect.certainty,
+                reversibility=action.reversibility,
+                compensation_state=None if compensation is None else compensation.state,
+                transaction_state=transaction.state,
+                residual_eligible_states=_RECEIPT_RESIDUAL_STATES,
             )
             if residual:
                 residual_effects.append(

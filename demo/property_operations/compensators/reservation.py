@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from demo.property_operations.security import CONNECTOR_HEADER, connector_credential
 from packages.connector_sdk import (
     CompensationPolicyResult,
     CompensationProviderResult,
@@ -16,6 +17,7 @@ from packages.connector_sdk import (
 class PropertyReservationCompensator:
     def __init__(self, base_url: str) -> None:
         self._base_url = base_url.rstrip("/")
+        self._credential = connector_credential()
 
     def policy(self, lease: LeasedCompensation) -> CompensationPolicyResult:
         allowed = (
@@ -40,7 +42,10 @@ class PropertyReservationCompensator:
             raise ValueError("reservation effect has no external id")
         response = httpx.post(
             f"{self._base_url}/reservations/{lease.effect.external_id}/cancel",
-            headers={"Idempotency-Key": lease.idempotency_key},
+            headers={
+                "Idempotency-Key": lease.idempotency_key,
+                CONNECTOR_HEADER: self._credential,
+            },
             timeout=2.0,
         )
         response.raise_for_status()

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import httpx
 from fastapi.testclient import TestClient
 
 from apps.api import create_app
@@ -10,6 +9,7 @@ from demo.property_operations.scenario.phase4_demo import (
     drive_execution,
     prepare_phase4_transaction,
 )
+from demo.property_operations.seed import reset_provider
 from packages.persistence_postgres import DurableExecutionRepository
 
 NOW = datetime(2026, 7, 28, 18, 0, tzinfo=UTC)
@@ -19,7 +19,7 @@ def test_phase4_api_triggers_verification_and_reads_unsigned_receipt(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     workspace = "phase4-api"
     transaction = "phase4-api:transaction"
     prepare_phase4_transaction(

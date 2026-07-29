@@ -7,6 +7,7 @@ import httpx
 
 from apps.api import create_app
 from demo.property_operations.domain.plans import build_phase2_safe_plan_json
+from demo.property_operations.seed import reset_provider
 from packages.persistence_postgres import DurableExecutionRepository
 from packages.sdk_python import CommitLayerClient
 
@@ -15,7 +16,7 @@ def test_python_sdk_drives_exact_digest_approval_and_commit(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     app = create_app(phase3_repository, provider_url=property_provider_url)
 
     async def exercise() -> None:

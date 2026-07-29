@@ -194,7 +194,7 @@ class ConnectorRegistry:
 
 def _validate_input(value: Mapping[str, Any], schema: Mapping[str, Any]) -> None:
     required = schema.get("required", ())
-    if isinstance(required, tuple):
+    if isinstance(required, (list, tuple)):
         missing = [name for name in required if name not in value]
         if missing:
             raise RegistrationError(f"action input lacks required fields: {missing}")

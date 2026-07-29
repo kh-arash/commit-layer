@@ -5,12 +5,12 @@ import hmac
 import time
 from datetime import UTC, datetime, timedelta
 
-import httpx
 from fastapi.testclient import TestClient
 
 from apps.api import create_app
 from demo.property_operations.domain.plans import build_phase2_safe_plan_json
 from demo.property_operations.network_adapter import PropertyNetworkAdapter
+from demo.property_operations.seed import reset_provider
 from packages.application.execution import run_worker_once
 from packages.persistence_postgres import DurableExecutionRepository
 
@@ -42,7 +42,7 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
     created = client.post(
@@ -153,7 +153,7 @@ def test_api_persists_separate_exact_digest_approval(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=525))
     created = client.post(
@@ -199,7 +199,7 @@ def test_api_preflight_observes_non_reset_provider_state_between_transactions(
     phase3_repository: DurableExecutionRepository,
     property_provider_url: str,
 ) -> None:
-    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    reset_provider(property_provider_url)
     client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
     first = client.post(

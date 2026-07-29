@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 5 implemented — awaiting reviewer approval; Phase 6+ not authorized**
+Status: **Phase 6 implemented — awaiting design-partner review; Phase 7+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -750,7 +750,7 @@ tests/{compensation,verification,receipt}/
 
 ## Phase 5 — Generalize public platform contracts
 
-Status: [x] implemented — awaiting reviewer approval
+Status: [x] approved
 
 ### Goal
 
@@ -864,13 +864,13 @@ tests/{contract,conformance,architecture}/
 - No TypeScript/.NET SDK, MCP proxy, marketplace, second vertical, signing, offline verifier, asynchronous scheduler, broker, Temporal, Redis, frontend framework, Kubernetes, or hosted infrastructure was added.
 - Durable `property.work_order.create` remains intentionally unsupported; Phase 5 did not invent provider semantics to broaden the walking skeleton.
 
-**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 5 review and approval before any Phase 6 work.
+**Phase decision:** approved by the user. Phase 6 was explicitly authorized.
 
 ---
 
 ## Phase 6 — Complete Property Operations reference demo
 
-Status: [ ] not approved
+Status: [~] implemented — awaiting design-partner review
 
 ### Goal
 
@@ -952,6 +952,40 @@ docs/demo/
 ### Dependencies
 
 - Phase 5 public contracts and Phases 3–4 reliability/evidence.
+
+#### Implementation progress (2026-07-29)
+
+- PD-01 complete: three deterministic direct/protected scenario pairs reset the same seeded provider state and execute the same serialized plan for duplicate work order/dispatch, former-tenant notification, and over-authority spend with partial failure.
+- PD-02 complete: demo-only reset and fault controls require a separate control credential; unsafe direct writes require a direct credential; protected connector writes require a connector credential that the faulty agent never receives.
+- PD-03 complete: protected runs expose preflight findings, immutable remediation revisions and change sets, exact-digest approval where required, durable execution/reconciliation, compensation or synchronous verification, timeline events, and unsigned receipt validation.
+- PD-04 complete: investor and developer CLI modes render the same versioned benchmark result, support a scenario selector, and write the machine-readable report plus one receipt per scenario under `artifacts/`.
+- PD-05 complete: the report combines the established safe-plan corpus and Phase 3/4 reliability measures with scenario safety, terminal outcome, reconciliation, compensation, verification, and receipt-integrity evidence.
+- PD-06 complete: post-review hardening documents the application's connector-SDK compatibility dependency, validates raw list-valued required schemas fail closed, and shares one residual-effect formula between live views and receipt summaries while preserving their intentionally different eligible-state sets.
+
+#### Acceptance results
+
+- Identical comparisons: met; every pair receives the same canonical serialized plan after an explicit provider reset.
+- Unsafe-outcome containment: met in the deterministic benchmark; all five named outcomes are reproduced by the direct path and contained by the protected path, while the established safe corpus remains at 100%.
+- Terminal coverage: met; the protected scenarios end `VERIFIED`, `VERIFIED`, and `COMPENSATED`, and visible remediation corrects both unsafe plan proposals before execution.
+- Receipt integrity: met; all three unsigned receipts validate and a deliberate event mutation is rejected. No public-key signature or offline-verification claim is made.
+- Design-partner comprehension: open; this external review cannot be self-certified by repository tests.
+
+#### Validation results
+
+- `uv lock --check`, Ruff lint, and Ruff format passed; 128 files were format checked.
+- Strict Mypy passed across 124 source files. The architecture boundary check and isolated public-package import passed.
+- Host suite: 64 passed, 29 expected provider/database skips, and one upstream FastAPI/Starlette test-client deprecation warning.
+- Clean Compose reliability suite: 93 tests passed with the same upstream warning.
+- Phase 1/2 examples, Phase 3/4 Compose reports, public SDK/connector/LangGraph examples, clean Compose build, PostgreSQL/provider health, Alembic upgrade, and Alembic model-drift check passed.
+- The one-command Phase 6 Compose run wrote one versioned benchmark, one investor report, and three unsigned receipts. It measured 5/5 named outcomes contained, 20/20 safe plans passed, 0 false blocks, one exact approval, two visible revisions, four reconciliation observations, 100% compensation success, and 100% receipt/mutation checks.
+
+#### Boundaries and deviations
+
+- The Phase 6 scenario selector is a CLI/read-only report rather than a frontend framework; causal clarity and the one-command benchmark were sufficient for the approved acceptance criteria.
+- Fault configuration is trusted demo control state, not agent-supplied plan input. The provider refuses missing or incorrect demo/control/connector credentials.
+- No generic property rules, property tables in CommitLayer persistence, real SaaS/payment integration, production communication, signing, asynchronous scheduler, broker, workflow engine, frontend framework, hosted infrastructure, or Phase 7 vertical was added.
+
+**Phase decision:** implementation acceptance criteria are met; the external design-partner definition of done remains open. Stop for explicit Phase 6 review and approval before any Phase 7 work.
 
 ---
 

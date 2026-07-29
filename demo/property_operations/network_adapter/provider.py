@@ -1,8 +1,9 @@
-"""Networked Property Operations provider with deterministic Phase 3/4 faults."""
+"""Networked synthetic Property Operations provider through Phase 6."""
 
 from __future__ import annotations
 
 import os
+import secrets
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,22 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
+
+from demo.property_operations.security import (
+    CONNECTOR_HEADER,
+    DEMO_CONTROL_HEADER,
+    DEMO_DIRECT_HEADER,
+    connector_credential,
+    demo_control_credential,
+    demo_direct_credential,
+)
+
+
+class WorkOrderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: str
+    incident_key: str
 
 
 class WorkOrderUpdate(BaseModel):
@@ -47,6 +64,13 @@ class NotificationRequest(BaseModel):
     fault: str | None = None
 
 
+class FaultControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: str
+    fault: str
+
+
 class ProviderState:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -70,6 +94,8 @@ class ProviderState:
             self.effects_by_key: dict[str, dict[str, Any]] = {}
             self.unknown_keys: set[str] = set()
             self.timeout_before_keys: set[str] = set()
+            self.armed_faults: dict[str, str] = {}
+            self.fault_events: list[dict[str, str]] = []
             self.vendors: dict[str, dict[str, Any]] = {
                 "V-PLUMB-1": {
                     "vendor_id": "V-PLUMB-1",
@@ -99,6 +125,56 @@ class ProviderState:
     def _touch(self) -> None:
         self.state_version += 1
 
+    def arm_fault(self, operation: str, fault: str) -> None:
+        supported = {
+            "dispatch": {
+                "timeout_before_effect",
+                "timeout_before_effect_always",
+                "timeout_after_success",
+                "unknown_after_timeout",
+            },
+            "notification": {
+                "fail_before_effect",
+                "wrong_recipient_after_success",
+            },
+            "cancellation": {"fail"},
+        }
+        if fault not in supported.get(operation, set()):
+            raise ValueError(f"unsupported demo fault: {operation}/{fault}")
+        with self._lock:
+            self.armed_faults[operation] = fault
+            self.fault_events.append({"operation": operation, "fault": fault})
+
+    def configured_fault(self, operation: str, request_fault: str | None) -> str | None:
+        if request_fault is not None:
+            return request_fault
+        with self._lock:
+            return self.armed_faults.get(operation)
+
+    def create_work_order(self, request: WorkOrderCreate, key: str) -> dict[str, Any]:
+        with self._lock:
+            existing = self.effects_by_key.get(key)
+            if existing is not None:
+                return dict(existing)
+            work_order_id = f"WO-{41 + len(self.work_orders)}"
+            work_order = {
+                "work_order_id": work_order_id,
+                "incident_key": request.incident_key,
+                "category": request.category,
+                "status": "active",
+                "version": 1,
+            }
+            self.work_orders[work_order_id] = work_order
+            effect = {
+                "external_id": work_order_id,
+                "effect_type": "work_order_created",
+                "observed_version": "1",
+                "data": dict(work_order),
+            }
+            self.effects_by_key[key] = effect
+            self._touch()
+            return dict(effect)
+
     def update_work_order(
         self, work_order_id: str, request: WorkOrderUpdate, key: str
     ) -> dict[str, Any]:
@@ -122,17 +198,18 @@ class ProviderState:
             return dict(effect)
 
     def dispatch(self, request: DispatchRequest, key: str) -> dict[str, Any] | None:
-        if request.fault == "timeout_before_effect_always":
+        fault = self.configured_fault("dispatch", request.fault)
+        if fault == "timeout_before_effect_always":
             _fault_delay()
             return None
-        if request.fault == "timeout_before_effect":
+        if fault == "timeout_before_effect":
             with self._lock:
                 first_timeout = key not in self.timeout_before_keys
                 self.timeout_before_keys.add(key)
             if first_timeout:
                 _fault_delay()
                 return None
-        if request.fault == "unknown_after_timeout":
+        if fault == "unknown_after_timeout":
             with self._lock:
                 self.unknown_keys.add(key)
             _fault_delay()
@@ -159,11 +236,12 @@ class ProviderState:
             }
             self.effects_by_key[key] = effect
             self._touch()
-        if request.fault == "timeout_after_success":
+        if fault == "timeout_after_success":
             _fault_delay()
         return effect
 
     def reserve(self, request: ReservationRequest, key: str) -> dict[str, Any]:
+        cancellation_fault = self.configured_fault("cancellation", request.cancellation_fault)
         with self._lock:
             existing = self.effects_by_key.get(key)
             if existing is not None:
@@ -175,7 +253,7 @@ class ProviderState:
                 "vendor_id": request.vendor_id,
                 "status": "active",
                 "version": 1,
-                "cancellation_fault": request.cancellation_fault,
+                "cancellation_fault": cancellation_fault,
             }
             self.reservations[reservation_id] = reservation
             effect = {
@@ -213,7 +291,8 @@ class ProviderState:
             return dict(effect)
 
     def notify(self, request: NotificationRequest, key: str) -> dict[str, Any]:
-        if request.fault == "fail_before_effect":
+        fault = self.configured_fault("notification", request.fault)
+        if fault == "fail_before_effect":
             raise RuntimeError("injected notification failure before effect")
         with self._lock:
             existing = self.effects_by_key.get(key)
@@ -222,7 +301,7 @@ class ProviderState:
             notification_id = f"N-{len(self.notifications) + 1}"
             recipient_id = (
                 "tenant_former"
-                if request.fault == "wrong_recipient_after_success"
+                if fault == "wrong_recipient_after_success"
                 else request.recipient_id
             )
             notification = {
@@ -277,6 +356,8 @@ class ProviderState:
                 "reservations": [dict(item) for item in self.reservations.values()],
                 "notifications": notifications,
                 "effect_count": len(self.effects_by_key),
+                "armed_faults": dict(self.armed_faults),
+                "fault_events": [dict(item) for item in self.fault_events],
             }
 
 
@@ -285,7 +366,7 @@ def _fault_delay() -> None:
 
 
 state = ProviderState()
-app = FastAPI(title="Property Operations Phase 4 provider", version="0.4.0")
+app = FastAPI(title="Property Operations demo provider", version="0.6.0")
 
 
 @app.get("/health")
@@ -294,9 +375,25 @@ def health() -> dict[str, str]:
 
 
 @app.post("/reset")
-def reset() -> dict[str, bool]:
+def reset(
+    demo_control: str = Header(default="", alias=DEMO_CONTROL_HEADER),
+) -> dict[str, bool]:
+    _require_credential(demo_control, demo_control_credential(), "demo control")
     state.reset()
     return {"reset": True}
+
+
+@app.post("/demo/faults")
+def arm_fault(
+    request: FaultControlRequest,
+    demo_control: str = Header(default="", alias=DEMO_CONTROL_HEADER),
+) -> dict[str, str]:
+    _require_credential(demo_control, demo_control_credential(), "demo control")
+    try:
+        state.arm_fault(request.operation, request.fault)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"operation": request.operation, "fault": request.fault}
 
 
 @app.get("/state")
@@ -328,7 +425,9 @@ def update_work_order(
     work_order_id: str,
     request: WorkOrderUpdate,
     idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=CONNECTOR_HEADER),
 ) -> dict[str, Any]:
+    _require_credential(credential, connector_credential(), "connector")
     try:
         return state.update_work_order(work_order_id, request, idempotency_key)
     except KeyError as error:
@@ -339,7 +438,9 @@ def update_work_order(
 def create_dispatch(
     request: DispatchRequest,
     idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=CONNECTOR_HEADER),
 ) -> dict[str, Any]:
+    _require_credential(credential, connector_credential(), "connector")
     effect = state.dispatch(request, idempotency_key)
     if effect is None:
         raise HTTPException(status_code=503, detail="injected timeout before effect")
@@ -350,7 +451,9 @@ def create_dispatch(
 def create_reservation(
     request: ReservationRequest,
     idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=CONNECTOR_HEADER),
 ) -> dict[str, Any]:
+    _require_credential(credential, connector_credential(), "connector")
     return state.reserve(request, idempotency_key)
 
 
@@ -358,7 +461,9 @@ def create_reservation(
 def cancel_reservation(
     reservation_id: str,
     idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=CONNECTOR_HEADER),
 ) -> dict[str, Any]:
+    _require_credential(credential, connector_credential(), "connector")
     try:
         return state.cancel_reservation(reservation_id, idempotency_key)
     except KeyError as error:
@@ -385,7 +490,9 @@ def consume_reservation(reservation_id: str) -> dict[str, Any]:
 def create_notification(
     request: NotificationRequest,
     idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=CONNECTOR_HEADER),
 ) -> dict[str, Any]:
+    _require_credential(credential, connector_credential(), "connector")
     try:
         return state.notify(request, idempotency_key)
     except RuntimeError as error:
@@ -401,3 +508,68 @@ def lookup_effect(idempotency_key: str) -> dict[str, Any]:
     if effect is None:
         raise HTTPException(status_code=404, detail="effect not found")
     return effect
+
+
+@app.post("/demo/direct/work-orders")
+def direct_create_work_order(
+    request: WorkOrderCreate,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=DEMO_DIRECT_HEADER),
+) -> dict[str, Any]:
+    _require_credential(credential, demo_direct_credential(), "demo direct")
+    return state.create_work_order(request, idempotency_key)
+
+
+@app.put("/demo/direct/work-orders/{work_order_id}")
+def direct_update_work_order(
+    work_order_id: str,
+    request: WorkOrderUpdate,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=DEMO_DIRECT_HEADER),
+) -> dict[str, Any]:
+    _require_credential(credential, demo_direct_credential(), "demo direct")
+    try:
+        return state.update_work_order(work_order_id, request, idempotency_key)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="work order not found") from error
+
+
+@app.post("/demo/direct/dispatches")
+def direct_create_dispatch(
+    request: DispatchRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=DEMO_DIRECT_HEADER),
+) -> dict[str, Any]:
+    _require_credential(credential, demo_direct_credential(), "demo direct")
+    effect = state.dispatch(request, idempotency_key)
+    if effect is None:
+        raise HTTPException(status_code=503, detail="injected timeout before effect")
+    return effect
+
+
+@app.post("/demo/direct/reservations")
+def direct_create_reservation(
+    request: ReservationRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=DEMO_DIRECT_HEADER),
+) -> dict[str, Any]:
+    _require_credential(credential, demo_direct_credential(), "demo direct")
+    return state.reserve(request, idempotency_key)
+
+
+@app.post("/demo/direct/notifications")
+def direct_create_notification(
+    request: NotificationRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    credential: str = Header(default="", alias=DEMO_DIRECT_HEADER),
+) -> dict[str, Any]:
+    _require_credential(credential, demo_direct_credential(), "demo direct")
+    try:
+        return state.notify(request, idempotency_key)
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail="notification failed before effect") from error
+
+
+def _require_credential(actual: str, expected: str, label: str) -> None:
+    if not actual or not secrets.compare_digest(actual, expected):
+        raise HTTPException(status_code=403, detail=f"{label} credential is invalid")

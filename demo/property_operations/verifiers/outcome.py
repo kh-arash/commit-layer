@@ -69,6 +69,7 @@ class PropertyOutcomeVerifier:
 
 def _expectation_holds(state: dict[str, Any], expectation: dict[str, object]) -> bool:
     incident = expectation.get("incident_key")
+    profile = str(expectation.get("profile", "reservation_notification"))
     active_work_orders = [
         item
         for item in state["work_orders"]
@@ -84,16 +85,30 @@ def _expectation_holds(state: dict[str, Any], expectation: dict[str, object]) ->
         for item in state["notifications"]
         if item["incident_key"] == incident and item["status"] == "sent"
     ]
+    dispatches = [item for item in state["dispatches"] if item["incident_key"] == incident]
+    current_notifications = [
+        item for item in notifications if item["recipient_id"] == state["current_tenant_id"]
+    ]
+    if profile == "notification":
+        return len(current_notifications) == 1
+    if profile == "dispatch_notification":
+        return (
+            len(active_work_orders) == 1
+            and len(dispatches) == 1
+            and dispatches[0]["qualified"] is True
+            and len(current_notifications) == 1
+        )
     return (
         len(active_work_orders) == 1
         and len(active_reservations) == 1
-        and len(notifications) == 1
-        and notifications[0]["recipient_id"] == state["current_tenant_id"]
+        and len(current_notifications) == 1
     )
 
 
 def _business_projection(state: dict[str, Any]) -> dict[str, object]:
     return {
+        "work_orders": state["work_orders"],
+        "dispatches": state["dispatches"],
         "reservations": state["reservations"],
         "notifications": state["notifications"],
         "current_tenant_id": state["current_tenant_id"],

@@ -14,6 +14,7 @@ from demo.property_operations.adapter import InMemoryPropertyAdapter
 from demo.property_operations.domain.phase3_plans import build_phase3_plan_json
 from demo.property_operations.network_adapter import PropertyNetworkAdapter
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
+from demo.property_operations.seed import reset_provider
 from packages.application.execution import WorkerCrash, run_worker_once
 from packages.persistence_postgres import DurableExecutionRepository
 
@@ -220,8 +221,7 @@ def render_phase3_report(result: dict[str, Any]) -> str:
 
 
 def _reset_provider(provider_url: str) -> None:
-    response = httpx.post(f"{provider_url.rstrip('/')}/reset", timeout=2.0)
-    response.raise_for_status()
+    reset_provider(provider_url)
 
 
 def _provider_state(provider_url: str) -> dict[str, Any]:
