@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from packages.application.execution import (
+from packages.connector_sdk import (
     AmbiguousProviderOutcome,
     ProviderEffect,
     ReconciliationResult,

@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from packages.application.verification import (
+from packages.connector_sdk import (
     VerificationRequest,
     VerificationResult,
     VerificationStatus,

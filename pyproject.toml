@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "commit-layer"
-version = "0.1.0"
-description = "CommitLayer durable Property Operations transaction walking skeleton"
+version = "0.5.0"
+description = "CommitLayer protected transaction SDK and durable control service"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.18.5",
@@ -15,6 +15,9 @@ dependencies = [
     "sqlalchemy>=2.0.51",
     "uvicorn>=0.51.0",
 ]
+
+[project.optional-dependencies]
+langgraph = ["langgraph>=1.2.9,<2"]
 
 [dependency-groups]
 dev = [
@@ -42,5 +45,5 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["packages", "apps", "demo", "scripts", "tests"]
+files = ["packages", "apps", "demo", "scripts", "tests", "examples"]
 explicit_package_bases = true

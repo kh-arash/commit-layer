@@ -1,6 +1,6 @@
 # CommitLayer architecture
 
-Status: Phase 1 decisions accepted in `docs/adr/`; later-phase architecture remains proposed.
+Status: Phases 1–5 implemented; Phase 6 and later architecture remains proposed.
 
 ## 1. Architectural drivers
 
@@ -198,31 +198,33 @@ Approval binds to the change-set digest, not a mutable transaction ID. Any relev
 
 Decision precedence: `deny` > `approval_required` > `warn` > `allow`. A policy error on a protected write is deny/manual review, not skip-and-allow.
 
-### 4.6 Connector contract target
+### 4.6 Public connector contracts
 
-The following is the Phase 5 extraction target, not a requirement to build every hook before the vertical uses it. Each registered action type eventually supplies:
+Phase 5 extracted only behavior exercised through Property Operations. Observation, deterministic preflight, and projection are connector-level hooks. Each registered protected action supplies:
 
 ```python
-class ActionHandler(Protocol[InputT, OutputT]):
-    manifest: ActionManifest
-    async def observe(self, ctx, action) -> Observation: ...
-    async def project(self, ctx, action, observation) -> Projection: ...
-    async def prepare(self, ctx, action) -> PreparedAction: ...  # optional
-    async def execute(self, ctx, action, attempt) -> ExecutionResult: ...
-    async def reconcile(self, ctx, action, attempt) -> ReconciliationResult: ...
-    async def compensate(self, ctx, effect) -> CompensationResult: ...  # optional
+class ActionHandler(Protocol):
+    def preconditions_hold(self, action: Action) -> bool: ...
+    def execute(self, action: Action, *, idempotency_key: str) -> ProviderEffect: ...
+    def reconcile(
+        self, action: Action, *, idempotency_key: str
+    ) -> ReconciliationResult: ...
 ```
 
-Verifiers are separate registrations so they do not trust the write response:
+Compensators and verifiers are separate versioned registrations, so mitigation has its own policy/current-state checks and verification does not trust the write response:
 
 ```python
+class CompensationHandler(Protocol):
+    def policy(self, lease: LeasedCompensation) -> CompensationPolicyResult: ...
+    def preconditions_hold(self, lease: LeasedCompensation) -> bool: ...
+    def compensate(self, lease: LeasedCompensation) -> CompensationProviderResult: ...
+    def verify(self, lease: LeasedCompensation) -> tuple[bool, dict[str, object]]: ...
+
 class OutcomeVerifier(Protocol):
-    manifest: VerifierManifest
-    async def verify(self, ctx, expectation) -> VerificationResult: ...
+    def verify(self, request: VerificationRequest) -> VerificationResult: ...
 ```
 
-The SDK decorator is registration sugar, not the contract itself. Hooks receive short-lived credential handles, never raw secrets in persisted action input. Before Phase 5, the Property Operations adapter implements only the hooks used by the current phase.
-
+The manifest is authoritative and the registry decorator is optional registration sugar. Credentials are supplied when trusted application code constructs a connector; raw secrets never enter manifests, action input, evidence, or receipts. The complete public surface is `observe`, `preflight`, `project`, `execute`, `reconcile`, `compensate`, and `verify`. There is no speculative public prepare, scheduler, secret-fetch, or broker hook.
 ## 5. Domain model
 
 The diagram is the target model, not a Phase 1 class/table checklist. Phase 1 implements only `Intent`, `Transaction`, `PlanRevision`, `Action`, `ActionDependency`, `PolicyFinding`, `ChangeSet`, and `AuditEvent`. `Approval` and state snapshots arrive in Phase 2; `ExecutionAttempt` and `ExternalEffect` in Phase 3; `Compensation`, `Verification`, and `Receipt` in Phase 4. Evidence and connector-registration persistence are added only when a demonstrated workflow needs them.

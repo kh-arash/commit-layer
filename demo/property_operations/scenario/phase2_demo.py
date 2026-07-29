@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from time import perf_counter_ns
-from typing import Any, Protocol
+from typing import Any
 
 from demo.property_operations.adapter import InMemoryPropertyAdapter
 from demo.property_operations.domain.plans import (
@@ -37,6 +37,7 @@ from packages.application import (
     transition,
 )
 from packages.application.preflight import PolicyEvaluator
+from packages.connector_sdk import PreflightHook, ProjectionHook, StateObserver
 from packages.core import (
     AuditEvent,
     ChangeSet,
@@ -81,16 +82,6 @@ class PropertyPreflight:
     latency_ms: float
 
 
-class PropertyStateObserver(Protocol):
-    def capture_state_snapshot(
-        self,
-        incident_key: str,
-        *,
-        observed_at: datetime,
-        ttl: timedelta = timedelta(minutes=5),
-    ) -> StateSnapshot: ...
-
-
 def phase2_intent() -> Any:
     # These constraints make the user-confirmed contract visible. Phase 2 authority
     # enforcement is deliberately sourced from the observed adapter snapshot.
@@ -123,12 +114,16 @@ def run_property_preflight(
     serialized_plan: str,
     *,
     transaction_id: str,
-    adapter: PropertyStateObserver,
+    adapter: StateObserver,
     observed_at: datetime = _DEMO_TIME,
     evaluated_at: datetime | None = None,
     snapshot_ttl: timedelta = timedelta(minutes=5),
     evaluator: PolicyEvaluator | None = None,
+    preflight_hook: PreflightHook | None = None,
+    projection_hook: ProjectionHook | None = None,
 ) -> PropertyPreflight:
+    if evaluator is not None and preflight_hook is not None:
+        raise ValueError("provide evaluator or public preflight hook, not both")
     started = perf_counter_ns()
     intent = phase2_intent()
     original_plan = deserialize_plan(serialized_plan, transaction_id=transaction_id)
@@ -162,7 +157,9 @@ def run_property_preflight(
     )
     checked_at = evaluated_at or observed_at
     policy_evaluator = evaluator or (
-        lambda plan, state: phase2_policy_findings(plan, state, intent=intent)
+        (lambda plan, state: preflight_hook(intent, plan, state))
+        if preflight_hook is not None
+        else (lambda plan, state: phase2_policy_findings(plan, state, intent=intent))
     )
     original_evaluation = evaluate_policy_safely(
         original_plan, snapshots, policy_evaluator, evaluated_at=checked_at
@@ -235,7 +232,11 @@ def run_property_preflight(
         changes=changes,
         visible_findings=visible_findings,
         active_evaluation=active_evaluation,
-        preview=project_property_plan(executable_plan, snapshots),
+        preview=(
+            projection_hook(intent, executable_plan, snapshots, visible_findings)
+            if projection_hook is not None
+            else project_property_plan(executable_plan, snapshots)
+        ),
     )
     timeline = append_event(
         timeline,

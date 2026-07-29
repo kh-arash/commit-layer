@@ -6,36 +6,18 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
+from packages.connector_sdk import (
+    ActionHandler,
+    AmbiguousProviderOutcome,
+    ProviderEffect,
+    ReconciliationResult,
+    TransientProviderError,
+)
 from packages.core import Action, ExecutionAttempt
-
-
-class AmbiguousProviderOutcome(RuntimeError):
-    """The provider may have committed an effect although the response was lost."""
-
-
-class TransientProviderError(RuntimeError):
-    """The provider definitely did not accept the write and a bounded retry is safe."""
 
 
 class WorkerCrash(RuntimeError):
     """Deterministic crash injection used by the Phase 3 reliability suite."""
-
-
-@dataclass(frozen=True, slots=True)
-class ProviderEffect:
-    external_id: str
-    effect_type: str
-    observed_version: str | None
-    data: dict[str, object]
-
-
-@dataclass(frozen=True, slots=True)
-class ReconciliationResult:
-    certainty: Literal["confirmed", "probable", "absent", "unknown"]
-    external_id: str | None = None
-    effect_type: str = "unknown"
-    observed_version: str | None = None
-    data: dict[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,14 +28,6 @@ class LeasedAction:
     action: Action
     attempt: ExecutionAttempt
     mode: Literal["execute", "reconcile"]
-
-
-class ActionHandler(Protocol):
-    def preconditions_hold(self, action: Action) -> bool: ...
-
-    def execute(self, action: Action, *, idempotency_key: str) -> ProviderEffect: ...
-
-    def reconcile(self, action: Action, *, idempotency_key: str) -> ReconciliationResult: ...
 
 
 class ExecutionStore(Protocol):

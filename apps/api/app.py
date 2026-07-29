@@ -1,4 +1,4 @@
-"""Provisional Phase 4 REST surface for durable Property Operations transactions."""
+"""Stable pre-1.0 REST surface composed with the Property Operations connector."""
 
 from __future__ import annotations
 
@@ -15,10 +15,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
-from demo.property_operations.compensators import PropertyReservationCompensator
-from demo.property_operations.network_adapter import PropertyNetworkAdapter
+from demo.property_operations.connector import build_property_connector
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
-from demo.property_operations.verifiers import PropertyOutcomeVerifier
 from packages.application.compensation import run_compensation_once
 from packages.application.verification import (
     VerificationRequest,
@@ -78,21 +76,21 @@ def create_app(
 ) -> FastAPI:
     engine = build_engine()
     repo = repository or DurableExecutionRepository(build_session_factory(engine))
-    application = FastAPI(title="CommitLayer Phase 4 API", version="0.4.0")
+    application = FastAPI(title="CommitLayer API", version="0.5.0")
     property_url = provider_url or os.environ.get("PROPERTY_PROVIDER_URL", "http://127.0.0.1:8011")
-    property_adapter = PropertyNetworkAdapter(property_url, timeout_seconds=2.0)
+    property_connector = build_property_connector(property_url, timeout_seconds=2.0)
 
     @application.exception_handler(PersistenceConflict)
     async def persistence_conflict(_request: Request, error: PersistenceConflict) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(error)})
 
-    @application.get("/health")
+    @application.get("/health", operation_id="health")
     def health() -> dict[str, str]:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    @application.post("/v1/transactions", status_code=201)
+    @application.post("/v1/transactions", status_code=201, operation_id="createTransaction")
     def create_transaction(
         request: CreateTransactionRequest,
         workspace_id: WorkspaceHeader,
@@ -111,8 +109,10 @@ def create_app(
             preflight = run_property_preflight(
                 json.dumps(request.plan),
                 transaction_id=request.transaction_id,
-                adapter=property_adapter,
+                adapter=property_connector,
                 observed_at=now,
+                preflight_hook=property_connector.preflight,
+                projection_hook=property_connector.project,
             )
         except httpx.HTTPError as error:
             raise HTTPException(
@@ -130,19 +130,25 @@ def create_app(
         )
         return repo.transaction_view(workspace_id, request.transaction_id)
 
-    @application.get("/v1/transactions/{transaction_id}")
+    @application.get("/v1/transactions/{transaction_id}", operation_id="getTransaction")
     def get_transaction(transaction_id: str, workspace_id: WorkspaceHeader) -> dict[str, Any]:
         return repo.transaction_view(workspace_id, transaction_id)
 
-    @application.get("/v1/transactions/{transaction_id}/change-set")
+    @application.get(
+        "/v1/transactions/{transaction_id}/change-set", operation_id="getTransactionChangeSet"
+    )
     def get_change_set(transaction_id: str, workspace_id: WorkspaceHeader) -> dict[str, Any]:
         return repo.change_set_view(workspace_id, transaction_id)
 
-    @application.get("/v1/transactions/{transaction_id}/timeline")
+    @application.get(
+        "/v1/transactions/{transaction_id}/timeline", operation_id="getTransactionTimeline"
+    )
     def get_timeline(transaction_id: str, workspace_id: WorkspaceHeader) -> list[dict[str, Any]]:
         return repo.timeline(workspace_id, transaction_id)
 
-    @application.post("/v1/transactions/{transaction_id}/approvals")
+    @application.post(
+        "/v1/transactions/{transaction_id}/approvals", operation_id="approveTransaction"
+    )
     def approve_transaction(
         transaction_id: str,
         request: ApprovalRequest,
@@ -193,7 +199,11 @@ def create_app(
         )
         return repo.transaction_view(workspace_id, transaction_id)
 
-    @application.post("/v1/transactions/{transaction_id}/commit", status_code=202)
+    @application.post(
+        "/v1/transactions/{transaction_id}/commit",
+        status_code=202,
+        operation_id="commitTransaction",
+    )
     def commit_transaction(
         transaction_id: str,
         request: CommitRequest,
@@ -218,7 +228,10 @@ def create_app(
         )
         return repo.transaction_view(workspace_id, transaction_id)
 
-    @application.post("/v1/transactions/{transaction_id}/compensations")
+    @application.post(
+        "/v1/transactions/{transaction_id}/compensations",
+        operation_id="compensateTransaction",
+    )
     def compensate_transaction(
         transaction_id: str,
         request: CompensationRequest,
@@ -239,7 +252,7 @@ def create_app(
             reason=request.reason,
             now=now,
         )
-        handler = PropertyReservationCompensator(property_url)
+        handler = property_connector.compensation_handler("vendor_reserved")
         for _ in range(10):
             result = run_compensation_once(
                 repo,
@@ -261,7 +274,10 @@ def create_app(
             )
         return repo.transaction_view(workspace_id, transaction_id)
 
-    @application.post("/v1/transactions/{transaction_id}/verifications")
+    @application.post(
+        "/v1/transactions/{transaction_id}/verifications",
+        operation_id="verifyTransaction",
+    )
     def verify_transaction(
         transaction_id: str,
         request: VerificationTriggerRequest,
@@ -289,7 +305,7 @@ def create_app(
         )
         result = run_synchronous_verification(
             repo,
-            PropertyOutcomeVerifier(property_url),
+            property_connector.outcome_verifier("property.outcome", "0.4.0"),
             verification_request,
             now=now,
         )
@@ -303,11 +319,16 @@ def create_app(
             )
         return repo.transaction_view(workspace_id, transaction_id)
 
-    @application.get("/v1/transactions/{transaction_id}/receipt")
+    @application.get(
+        "/v1/transactions/{transaction_id}/receipt", operation_id="getTransactionReceipt"
+    )
     def get_receipt(transaction_id: str, workspace_id: WorkspaceHeader) -> dict[str, Any]:
         return repo.receipt_view(workspace_id, transaction_id)
 
-    @application.post("/v1/connectors/property_demo/callbacks/effects")
+    @application.post(
+        "/v1/connectors/property_demo/callbacks/effects",
+        operation_id="receivePropertyEffectCallback",
+    )
     async def property_callback(
         request: Request,
         workspace_id: WorkspaceHeader,

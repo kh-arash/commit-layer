@@ -31,6 +31,7 @@ def build_phase4_plan_json(
     reservation["declared_effects"] = [{"type": "reserve", "resource_kind": "vendor_capacity"}]
     reservation["effect_flags"] = ["externally_visible", "resource_reserving"]
     reservation["reversibility"] = "compensable"
+    reservation["required_evidence"] = ["reservation_record"]
     reservation["idempotency"] = {
         "scope": "workspace+incident+vendor",
         "key": "reserve:leak:P-104:4B:V-PLUMB-1",

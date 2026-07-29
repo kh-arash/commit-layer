@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 4 implemented — awaiting reviewer approval; Phase 5+ not authorized**
+Status: **Phase 5 implemented — awaiting reviewer approval; Phase 6+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -618,7 +618,7 @@ tests/{migration,integration,reliability}/
 
 ## Phase 4 — Compensation, irreversible effects, verification, and receipt digest
 
-Status: [x] implemented — awaiting reviewer approval
+Status: [x] approved
 
 ### Goal
 
@@ -744,13 +744,13 @@ tests/{compensation,verification,receipt}/
 - Receipts are hash-linked and unsigned. No Ed25519, key management, external timestamping, notarization, or offline verifier was introduced.
 - The read view remains API/CLI based; no frontend framework or hosted infrastructure was added.
 
-**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 4 review and approval before any Phase 5 work.
+**Phase decision:** approved by the user on 2026-07-29. Phase 5 was explicitly authorized.
 
 ---
 
 ## Phase 5 — Generalize public platform contracts
 
-Status: [ ] not approved
+Status: [x] implemented — awaiting reviewer approval
 
 ### Goal
 
@@ -832,6 +832,39 @@ tests/{contract,conformance,architecture}/
 ### Dependencies
 
 - Phases 1–4 exercised vertical and reliability behavior.
+
+#### Implementation progress (2026-07-29)
+
+- PC-01 complete: `packages.connector_sdk` now exposes immutable, versioned connector, action, compensation, and verifier manifests plus only the seven exercised hooks: observe, preflight, project, execute, reconcile, compensate, and verify.
+- PC-02 complete: `packages.sdk_python` provides an asynchronous resource client over the existing `/v1` lifecycle. Trusted workspace/actor context, optimistic versions, idempotency keys, and exact plan digests remain explicit.
+- PC-03 complete: `packages.adapter_langgraph` checkpoints the submitted plan and server plan/change-set digests before interrupting. Resume re-reads CommitLayer, treats graph input as non-authoritative, and uses the same commit idempotency key.
+- PC-04 complete: Property Operations registers its observer, preflight, projection, action, reconciliation, reservation compensation, and outcome verifier implementations through the public registry. Generic public packages have no vertical imports.
+- PC-05 complete: stable REST operation IDs, public compatibility policy, quick start, connector guide, direct/LangGraph/template examples, and reusable conformance helpers are covered by contract, conformance, architecture, and live integration tests.
+
+#### Acceptance results
+
+- Public-contract demo: met; the Property API and Phase 4 report compose execution, compensation, and verification through `ConnectorRegistry`, with no generic-core edit.
+- Minimal hook surface: met; there is no public prepare, scheduler, secret-fetch, broker, or marketplace hook.
+- Extension friction: met provisionally; the instrumented ticket action/verifier exercise took 64 seconds and 154 physical lines. `docs/PHASE5_FRICTION.md` records concepts, limitations, and the need for an independent human real-provider follow-up.
+- LangGraph safety: met; changed submissions or plan/change-set digest substitutions fail closed, graph resume cannot forge approval, and duplicate resume produced one create and one commit.
+- Compatibility baseline: met; the `0.5.0` pre-1.0 policy and tested OpenAPI operation IDs define explicit compatibility and deprecation rules.
+
+#### Validation results
+
+- `uv lock --check`, Ruff lint, and Ruff format passed; 114 files were format checked.
+- Strict Mypy passed across 111 source files.
+- Host suite: 54 passed, 27 expected provider/database skips, and one upstream FastAPI/Starlette test-client deprecation warning.
+- Clean Compose reliability suite: 81 tests passed with the same upstream warning.
+- Architecture guard, isolated package install, Phase 1/2 demos, and direct, connector-template, and real LangGraph examples passed.
+- Clean Compose build, Phase 3/4 reports, PostgreSQL/provider health, Alembic upgrade, and Alembic model-drift check passed.
+
+#### Boundaries and deviations
+
+- No database migration or lifecycle endpoint was needed; existing REST resources were stabilized with explicit operation IDs.
+- No TypeScript/.NET SDK, MCP proxy, marketplace, second vertical, signing, offline verifier, asynchronous scheduler, broker, Temporal, Redis, frontend framework, Kubernetes, or hosted infrastructure was added.
+- Durable `property.work_order.create` remains intentionally unsupported; Phase 5 did not invent provider semantics to broaden the walking skeleton.
+
+**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 5 review and approval before any Phase 6 work.
 
 ---
 

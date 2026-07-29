@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from packages.application.compensation import (
+from packages.connector_sdk import (
     CompensationPolicyResult,
     CompensationProviderResult,
     LeasedCompensation,

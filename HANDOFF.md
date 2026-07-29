@@ -3,143 +3,148 @@
 Last updated: 2026-07-29
 Repository: `C:\Users\khosh\commit-layer2`
 Branch: `master`
-Base commit: `a9a5473 feat: implement Phase 3 durable execution`
-Working tree: Phase 4 implementation and its 2026-07-29 review corrections are uncommitted and awaiting review.
+Base commit: `273be6d feat: implement Phase 4 contained outcomes`
+Working tree: Phase 5 implementation is uncommitted and awaiting review.
 
-## 0. Current Phase 4 handoff — read this first
+## 0. Current Phase 5 handoff — read this first
 
 This section supersedes every older status statement retained below for historical context.
 
 ### Project goal and governance
 
-CommitLayer is a transaction manager for agent-initiated business actions. The Property Operations walking skeleton demonstrates whole-plan deterministic preflight, visible immutable remediation, exact-digest approval, durable idempotent execution, reconcile-before-retry, partial-failure containment, explicit source-of-record verification, and tamper-evident unsigned receipts.
+CommitLayer is a transaction manager for agent-initiated business actions. The Property Operations walking skeleton demonstrates whole-plan deterministic preflight, visible immutable remediation, exact-digest approval, durable idempotent execution, reconcile-before-retry, partial-failure containment, explicit source-of-record verification, tamper-evident unsigned receipts, and now the smallest public Python/connector/LangGraph surface earned from that behavior.
 
 - Phase 0 external interviews and hands-on competitor evidence remain incomplete. The product decision remains a risk-accepted `CONDITIONAL GO` hypothesis.
-- Phases 1, 2, and 3 are explicitly approved.
-- The user explicitly authorized Phase 4 on 2026-07-28.
-- Phase 4 is implemented and validated, but not yet reviewer-approved.
-- Phase 5 and later are not authorized. Do not extract a public SDK, add LangGraph, signing, an offline verifier, asynchronous verification, brokers, Temporal, Redis, frontend frameworks, Kubernetes, or hosted infrastructure.
-- Do not commit Phase 4 unless the user separately asks for a commit.
+- Phases 1–4 are approved. Phase 4 was approved by the user on 2026-07-29.
+- Phase 5 was explicitly authorized, is implemented and fully validated, and now awaits reviewer approval.
+- Phase 6 and later are not authorized. Do not start the reference-benchmark expansion, signing/offline verification, a second vertical, brokers, Temporal, Redis, frontend frameworks, Kubernetes, or hosted infrastructure.
+- Do not commit Phase 5 unless the user separately asks for a commit.
 
 ### Current architecture
 
-The system remains a Python modular monolith with explicit inward dependencies:
+The system remains a Python modular monolith. Phase 5 adds public adapters around the existing durable control service without replacing it:
 
 ```text
-apps/api + apps/worker + apps/phase4_transaction_view
-                         |
-                         v
-packages/persistence_postgres
-                         |
-                         v
-packages/application/{execution,compensation,verification,receipt}
-                         |
-                         v
-packages/core
-                         ^
-                         |
-demo/property_operations/{domain,network_adapter,compensators,verifiers,scenario}
+agent / LangGraph
+       |
+       v
+packages/sdk_python ---- HTTP /v1 ---- apps/api
+       ^                                  |
+       |                                  v
+packages/adapter_langgraph      packages/persistence_postgres
+                                          |
+                                          v
+                           packages/application
+                              ^             |
+                              |             v
+                    packages/connector_sdk  packages/core
+                              ^
+                              |
+                    demo/property_operations
 ```
 
-`packages/core` and `packages/application` are generic and never import `demo` or `apps`. All Property Operations concepts remain under `demo/property_operations`. PostgreSQL is the durable source of truth. Execution is still the small Phase 3 polling/outbox worker; Phase 4 did not introduce a workflow engine or asynchronous scheduler.
+`packages/core`, `packages/application`, `packages/connector_sdk`, `packages/sdk_python`, and `packages/adapter_langgraph` are generic and never import `demo` or `apps`. All Property Operations concepts remain under `demo/property_operations`. PostgreSQL remains the durable source of truth. The Phase 3 polling/outbox worker still owns protected execution; LangGraph orchestrates submission and human interruption but does not execute protected provider effects.
 
-The core has 15 immutable exercised entities: the Phase 3 twelve plus `Compensation`, `Verification`, and `Receipt`. Durable Phase 4 tables are `compensations`, `verifications`, and `receipts`; audit rows now have `previous_hash` and `event_hash`.
+The core remains at 15 immutable exercised entities. Phase 5 added no database migration and no new lifecycle endpoint. Existing `/v1` resources now have tested stable operation IDs.
 
 ### Important decisions and constraints
 
 - Never silently mutate a submitted plan. Remediation creates a new `PlanRevision` and visible `ChangeSet`.
-- Actor/workspace identity comes from trusted application context, never an agent proposal, execute response, or callback body.
-- Approvals bind exact intent, plan, change-set, policy-bundle, and state-snapshot digests and preserve separation of duties.
-- Logical provider keys are server-derived and stable across attempts. Ambiguous writes reconcile before retry; only an observed `absent` result permits a bounded retry.
-- `unknown` enters `MANUAL_REVIEW` and never releases unsafe dependents.
-- Irreversible tenant notification requires the confirmed vendor-reservation dependency. Preflight rejects a missing edge; the durable worker also enforces dependencies.
-- Compensation is not privileged undo. It has a separate policy decision, current-state precondition, stable idempotency key, lease/attempt state, provider call, and post-call source-of-record verification.
-- Compensation runs candidates in reverse dependency order. `COMPENSATED` means the exercised mitigation completed with zero residual effects; no event or receipt claims history was “rolled back.”
-- A consumed reservation or provider cancellation failure becomes durable `MANUAL_REVIEW` with a visible residual.
-- `VERIFIED` requires an explicit synchronous `passed` result from a versioned connector-authored verifier. Execute responses are not trusted as verification evidence.
-- Failed expectation, source disagreement, stale evidence/deadline, and read error persist evidence and fail closed as `VERIFICATION_FAILED`.
-- Audit events use `SHA-256(previous_hash || canonical_event)`. The terminal receipt digest covers pinned artifacts and the terminal chain head.
-- Receipts are unsigned and explicitly set `signature: null`. They do not resist a privileged administrator who can replace both evidence and digest, and they do not prove provider truthfulness.
-- API/adapter/application ports are still provisional internal interfaces, not a public SDK.
+- Actor/workspace identity comes from trusted application context, never an agent proposal, LangGraph resume payload, execute response, or callback body.
+- Approvals bind exact intent, plan, change-set, policy-bundle, and snapshot digests and preserve separation of duties.
+- The public SDK sends trusted context, optimistic versions, stable idempotency keys, and the server-returned plan digest. It has no method to supply effect certainty, verification success, or a receipt digest.
+- LangGraph checkpoints submission, plan, and change-set digests before interrupting. Resume must use the same thread state and exact digests, and CommitLayer must already contain an authenticated approval.
+- A duplicate graph resume re-reads state and cannot cause a second commit. Changed plans and digest substitution fail closed.
+- Connector manifests are immutable declarations, not proof. Registration validates connector/schema versions, reversibility, effect flags, evidence, and the exercised strict input-schema keywords before execution.
+- The public hook surface is deliberately limited to observe, preflight, project, execute, reconcile, compensate, and verify. There is no public prepare/scheduler/secret-fetch/broker hook.
+- Logical provider keys remain server-derived and stable. Ambiguous writes reconcile before retry; unknown effects enter `MANUAL_REVIEW` and do not release dependents.
+- Compensation remains a mitigating business action, not rollback. Verification remains an independent synchronous source-of-record read.
+- Receipts remain unsigned internal tamper evidence and do not prove provider truthfulness or resist a privileged database administrator.
+- Public contracts are pre-1.0 at `0.5.0`; patch compatibility and explicit deprecation rules are documented in `docs/API_COMPATIBILITY.md`.
 
-### Completed Phase 4 work
+### Completed Phase 5 work
 
-- Added generic compensation, synchronous verification, and receipt-integrity modules under `packages/application`.
-- Added immutable core `Compensation`, `Verification`, and `Receipt` entities.
-- Added durable compensation, verification, receipt, hash-linked timeline, residual-effect views, and Phase 4 metrics to PostgreSQL persistence.
-- Added an Alembic migration that safely backfills hashes for existing Phase 3 audit rows before making `event_hash` non-null.
-- Added a Phase 4 Property Operations plan: work-order update → compensable vendor reservation → irreversible tenant notification.
-- Added deterministic policy rejection for notification plans missing the reservation gate.
-- Added network provider/client behavior for reservation, idempotent cancellation, consumed-reservation races, notification failures, wrong-recipient effects, independent state reads, stale reads, shadow disagreement, and read errors.
-- Added an explicit reservation compensator and versioned source-of-record outcome verifier.
-- Added provisional API commands for compensation and verification plus receipt reads. Successful verified/compensated terminal paths issue an unsigned receipt.
-- Added a Phase 4 report with `VERIFIED`, `COMPENSATED`, and residual `MANUAL_REVIEW` scenarios, receipt validation, compensation success rate, and verification failure rate.
-- Added unit/integration/failure tests for reverse compensation order, failed cancellation, unsafe cancellation race, irreversible gating, verifier pass/fail/disagreement/stale/read error, receipt golden digest, mutation/reorder/truncation, API receipt reads, migration, and no-signing boundaries.
-- Added `docs/PHASE4_OUTCOMES.md` and updated the Compose topology with the Phase 4 report and full reliability suite.
-- Corrected API preflight to use live provider snapshots, with fail-closed unavailable-provider behavior and non-reset cross-transaction regression coverage.
-- Contained concurrent confirmed-key uniqueness races as durable probable evidence plus `MANUAL_REVIEW`, and isolated unexpected per-iteration worker failures.
-- Changed unsupported durable Property Operations semantic types to fail loudly before reading provider state.
+- Added `packages/connector_sdk` with immutable connector/action/compensation/verifier manifests, public protocols and result types, a small registry/decorator, strict exercised schema validation, and reusable conformance assertions.
+- Refactored execution, compensation, and verification engines to consume the public connector types while preserving their prior import surface.
+- Added the asynchronous `packages/sdk_python` client for create/read/change-set/timeline/approve/commit/compensate/verify/receipt operations.
+- Added `packages/adapter_langgraph` with JSON-serializable checkpoints, exact-digest interrupt/resume, authenticated-approval recheck, and duplicate-resume containment.
+- Added the public Property Operations connector manifest and registry and migrated the Property API/Phase 4 report to registered observer, preflight, projection, action, compensation, and verifier behavior.
+- Added explicit OpenAPI operation IDs without adding endpoints or persistence fields.
+- Expanded architecture checks for the new public package dependency graph and vertical boundaries.
+- Added contract tests, live SDK integration, Property connector conformance, and LangGraph replay/digest tests.
+- Added runnable direct SDK, connector-template, and real LangGraph examples.
+- Added the quick start, connector guide, compatibility policy, and extension-friction record.
+- Added the optional `langgraph>=1.2.9,<2` extra; the validated lock resolved LangGraph 1.2.10.
 
 ### Current implementation and validation status
 
-All documented validation commands were run from a clean Compose volume:
+Every command in `README.md` passed on 2026-07-29:
 
-- `uv lock --check`: passed.
-- Ruff lint: passed; Ruff format check: 93 files.
-- Strict Mypy: passed across 90 source files.
-- Focused PostgreSQL/provider review suite: 15 tests passed; the clean Compose final suite passed all 69 tests.
-- Architecture guard: passed; generic packages contain no vertical imports.
-- Phase 1 and Phase 2 demos: passed.
-- Clean Compose build: passed.
-- Compose reliability: 69 passed, one upstream FastAPI/Starlette `TestClient` deprecation warning.
-- Phase 3 report: passed; representative commit overhead 32.882145 ms, unknown-effect rate 1/6, timeout reconciliation success 100%.
-- Phase 4 report: passed; `VERIFIED`, `COMPENSATED`, and residual `MANUAL_REVIEW` were produced; all receipts validated; compensation success 2/2 (100%), verification failure 1/2 (50%, deliberate fixture).
-- PostgreSQL and the Property Operations provider are currently running and healthy in Compose project `commitlayer-phase4`; API and worker were not left running after validation.
-- Alembic `upgrade head` and `check`: passed with no model drift.
-- The old disposable `commitlayer-phase3` containers and named database volume were removed during clean validation.
+- `uv lock --check`, Ruff lint, and Ruff format passed; 114 files were format checked.
+- Strict Mypy passed across 111 source files.
+- Host pytest: 54 passed, 27 expected provider/database skips, one upstream FastAPI/Starlette `TestClient` deprecation warning.
+- Clean Compose reliability: 81 passed with the same upstream warning.
+- Architecture guard passed: public packages contain no vertical imports and forbidden package edges are absent.
+- Phase 1 and Phase 2 demos passed.
+- Isolated installation and direct SDK, connector-template, and real LangGraph examples passed. The graph example made one create and one commit across duplicate resume.
+- Clean Compose build and Phase 3/4 reports passed. Phase 4 still produced `VERIFIED`, `COMPENSATED`, and residual `MANUAL_REVIEW` with valid receipts.
+- Alembic `upgrade head` and model-drift `check` passed; no Phase 5 migration exists.
+- PostgreSQL and Property Operations provider are left running and healthy in Compose project `commitlayer-phase4`; API and worker are not running.
 
 ### Remaining tasks, ordered by priority
 
-1. Review the corrected Phase 4 acceptance evidence, receipt limitations, API behavior, and unresolved debt.
+1. Review Phase 5 public shapes, compatibility promise, Property migration, LangGraph authority boundary, and acceptance evidence.
 2. Commit only if the user explicitly requests it.
-3. Stop before Phase 5 unless the user explicitly approves it; reread Phase 5 and relevant ADRs before any public-contract extraction.
-4. Phase 0 external evidence remains an independent product-risk priority and must not be marked complete without real interviews/hands-on evidence.
-5. Optional later cleanup: replace synchronous FastAPI `TestClient` coverage with HTTPX ASGI transport when the upstream deprecation becomes actionable.
+3. Stop before Phase 6 unless the user explicitly approves it; reread Phase 6 and its relevant ADRs before any new implementation.
+4. Repeat the under-one-hour connector exercise with an independent human and a real provider API; the current 64-second synthetic exercise is useful but not an external usability study.
+5. Phase 0 interviews and hands-on competitor evidence remain an independent product-risk priority.
 
 ### Known bugs and technical debt
 
 - One upstream FastAPI/Starlette test-client deprecation warning remains. Runtime behavior is unaffected.
-- Development identity uses trusted headers and the callback uses a Compose development secret. Production OIDC, secret vaulting/rotation, network enforcement, and forced RLS are not implemented.
-- Application query guards enforce workspace scoping; PostgreSQL RLS remains required before real multi-tenant production.
-- The API combines narrow vertical submission/preflight and uses fixed Property Operations compensation/verifier selection. Preflight now observes the live provider and fails closed when that observation is unavailable; generic extraction remains deferred until Phase 5.
-- Durable `property.work_order.create` execution remains intentionally unsupported and now raises loudly instead of appearing as a business-precondition failure; add real create semantics before using it as a Phase 5 extraction baseline.
-- Compensation currently stops at durable manual review after an unsafe precondition or provider failure; there is no generalized audited operator recovery command.
-- Receipts are internal tamper evidence only. There is no signature, offline verifier, external timestamp, notarization, WORM export, or privileged-administrator resistance.
-- Verification is synchronous and the Property verifier is one concrete vertical implementation. There is no async scheduler or universal verifier.
-- PostgreSQL polling is not proven at scale. Broker/Temporal adoption remains evidence-gated.
-- Migration downgrade exists for disposable tests and is not claimed production-safe.
-- The current CLI/API read view labels reversibility, compensation, verification, and residual effects; there is no frontend framework.
+- Development identity uses trusted headers and the callback uses a Compose development secret. Production OIDC, secret vaulting/rotation, network enforcement, and forced PostgreSQL RLS are not implemented.
+- Durable `property.work_order.create` execution remains intentionally unsupported; Phase 5 did not invent create semantics.
+- The public schema validator intentionally supports only the exercised object/property types, `required`, `additionalProperties`, `minLength`, `minimum`, and `enum`; it is not a general JSON Schema implementation.
+- The LangGraph example uses `InMemorySaver`. Production restart guarantees require a durable checkpointer and stable thread ID.
+- Connector conformance proves only the tested fixtures, not provider truthfulness or universal semantics.
+- The public SDK/contracts are pre-1.0 and Python-only. TypeScript/.NET, MCP proxy, marketplace, and a second vertical are deferred.
+- Compensation stops at durable manual review after an unsafe precondition/provider failure; there is no generalized operator recovery command.
+- Verification is synchronous; there is no asynchronous scheduler or universal verifier.
+- Receipts have no signature, offline verifier, external timestamp, notarization, WORM export, or privileged-administrator resistance.
+- PostgreSQL polling is not proven at scale; broker/workflow-engine adoption remains evidence-gated.
 
 ### Commands for running and testing
 
-The authoritative list is in `README.md`. Common commands:
+The authoritative list is in `README.md`. Phase 5 examples:
 
 ```powershell
-uv run python -m apps.demo_cli
-uv run python -m apps.read_only_transaction_view
-docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
-docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
-docker compose -f deploy/compose/compose.yaml run --rm reliability
-docker compose -f deploy/compose/compose.yaml up -d --build --wait api worker
+uv run python -m examples.python_direct
+uv run python -m examples.connector_template
+uv run --extra langgraph python -m examples.langgraph
 ```
 
-Host-side full database/network suite:
+Complete validation:
 
 ```powershell
-$env:COMMITLAYER_DATABASE_URL='postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:54329/commitlayer'
-$env:COMMITLAYER_TEST_DATABASE_URL=$env:COMMITLAYER_DATABASE_URL
-$env:PROPERTY_PROVIDER_URL='http://127.0.0.1:8011'
+uv lock --check
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy packages apps demo scripts tests examples
 uv run pytest
+uv run python scripts/check_architecture.py
+uv run python -m apps.demo_cli
+uv run python -m apps.read_only_transaction_view
+uv run --isolated --with . python -c "from packages.sdk_python import CommitLayerClient; from packages.connector_sdk import ConnectorManifest; print('public packages import')"
+uv run python -m examples.python_direct
+uv run python -m examples.connector_template
+uv run --extra langgraph python -m examples.langgraph
+docker compose -f deploy/compose/compose.yaml config
+docker compose -f deploy/compose/compose.yaml down --volumes
+docker compose -f deploy/compose/compose.yaml build
+docker compose -f deploy/compose/compose.yaml run --rm reliability
+docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
+docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
+docker compose -f deploy/compose/compose.yaml up -d --wait postgres property-demo
 uv run alembic upgrade head
 uv run alembic check
 ```
@@ -148,38 +153,38 @@ uv run alembic check
 
 | File | Responsibility |
 |---|---|
-| `PLAN.md` | Authoritative phase scope, acceptance criteria, and implementation status |
-| `AGENTS.md` | Hard package, phase-boundary, identity, remediation, and validation rules |
-| `README.md` | Authoritative run/validation commands |
-| `packages/core/models.py` | Fifteen immutable core entities through Phase 4 |
-| `packages/application/execution/engine.py` | Generic durable execution/reconciliation boundary |
-| `packages/application/compensation/engine.py` | Reverse-order compensation protocol and fail-closed runner |
-| `packages/application/verification/engine.py` | Synchronous verifier request/result protocol and runner |
-| `packages/application/receipt/integrity.py` | Canonical event hashing and local receipt validation |
-| `packages/persistence_postgres/models.py` | Durable schema, constraints, and Phase 4 tables |
-| `packages/persistence_postgres/compensation_store.py` | Compensation requests, leasing, policy/precondition/result persistence, residual calculation |
-| `packages/persistence_postgres/verification_store.py` | Versioned/idempotent verifier result persistence and transaction transitions |
-| `packages/persistence_postgres/receipt_store.py` | Terminal artifact summary, receipt issuance, and stored-chain validation |
-| `packages/persistence_postgres/queries.py` | Transaction/timeline/residual views and Phase 3/4 metrics |
-| `packages/persistence_postgres/migrations/versions/e68b6c16175e_phase_4_compensation_verification_.py` | Phase 4 schema and audit-hash backfill |
-| `apps/api/app.py` | Provisional transaction, compensation, verification, receipt, timeline, and callback REST surface |
-| `demo/property_operations/domain/phase4_plans.py` | Minimal reservation-before-notification plans and fault controls |
-| `demo/property_operations/compensators/reservation.py` | Property reservation cancellation semantics and verification |
-| `demo/property_operations/verifiers/outcome.py` | Independent Property source-of-record outcome verifier |
-| `demo/property_operations/network_adapter/client.py` | Live provider snapshot observation, commit preconditions, execution, and reconciliation |
-| `demo/property_operations/network_adapter/provider.py` | Deterministic Phase 3/4 provider and failure injection |
-| `demo/property_operations/scenario/phase4_demo.py` | Three terminal scenarios, receipts, and Phase 4 metrics |
-| `apps/phase4_transaction_view/__main__.py` | Human-readable Phase 4 report command |
-| `deploy/compose/compose.yaml` | Local database/migration/provider/API/worker/test/report topology |
-| `tests/compensation/` | Compensation order, partial failure, race, failure, and gate coverage |
-| `tests/verification/` | Synchronous verifier and connector outcome coverage |
-| `tests/receipt/` | Golden digest, mutation/reorder/truncation, and no-signing coverage |
-| `docs/PHASE3_OPERATIONS.md` | Durable execution recovery procedures |
-| `docs/PHASE4_OUTCOMES.md` | Compensation, verification, residual, and receipt trust-boundary documentation |
+| `PLAN.md` | Authoritative phase scope, acceptance evidence, and current authorization |
+| `AGENTS.md` | Hard package, phase, identity, remediation, and validation rules |
+| `README.md` | Authoritative run and validation commands |
+| `packages/connector_sdk/contracts.py` | Immutable public manifests, protocols, and connector result types |
+| `packages/connector_sdk/registry.py` | Manifest-bound registration and exercised input validation |
+| `packages/connector_sdk/conformance.py` | Reusable idempotency/reconciliation/compensation/verifier assertions |
+| `packages/sdk_python/client.py` | Async `/v1` resource client and transaction handle |
+| `packages/adapter_langgraph/adapter.py` | Digest-bound submit/interrupt/resume adapter |
+| `packages/core/models.py` | Fifteen immutable domain entities through Phase 4 |
+| `packages/application/execution/engine.py` | Generic durable execution/reconciliation engine over public action types |
+| `packages/application/compensation/engine.py` | Reverse-order compensation engine over public compensation types |
+| `packages/application/verification/engine.py` | Synchronous verification runner over public verifier types |
+| `packages/persistence_postgres/` | Durable transaction, effect, compensation, verification, receipt, and audit state |
+| `demo/property_operations/connector.py` | Property manifest and public registry composition |
+| `demo/property_operations/network_adapter/client.py` | Live observer/action/reconciliation implementation |
+| `demo/property_operations/compensators/reservation.py` | Reservation cancellation semantics |
+| `demo/property_operations/verifiers/outcome.py` | Independent Property source-of-record verifier |
+| `apps/api/app.py` | Stable pre-1.0 REST composition root and operation IDs |
+| `examples/python_direct/` | Direct async SDK lifecycle example |
+| `examples/connector_template/` | Minimal action/verifier registration and conformance example |
+| `examples/langgraph/` | Real interrupt/resume graph with duplicate-resume containment |
+| `tests/contract/` | SDK/OpenAPI/LangGraph public behavior fixtures |
+| `tests/conformance/` | Provider-backed connector behavior suite |
+| `scripts/check_architecture.py` | Generic package graph and vertical boundary enforcement |
+| `docs/QUICKSTART.md` | Public Python and LangGraph start guide |
+| `docs/CONNECTOR_GUIDE.md` | Hook, registration, credential, and conformance guidance |
+| `docs/API_COMPATIBILITY.md` | Pre-1.0 REST/SDK/connector compatibility policy |
+| `docs/PHASE5_FRICTION.md` | Timed simple extension exercise and caveats |
 
 ### New-session instructions
 
-Read this current section, `PLAN.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY_MODEL.md`, `docs/PHASE4_OUTCOMES.md`, and ADR-002/003/005/006/007/008/010/011/012/013/014 before changing Phase 4. Treat later historical sections below as stale. Preserve unrelated user changes. Do not start Phase 5 or commit without explicit user authorization.
+Read this current section, `PLAN.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY_MODEL.md`, `docs/QUICKSTART.md`, `docs/CONNECTOR_GUIDE.md`, `docs/API_COMPATIBILITY.md`, `docs/PHASE5_FRICTION.md`, and ADR-001/002/003/004/005/006/007/008/010/011/012/013/014/015 before changing Phase 5. Treat historical sections below as stale. Preserve unrelated user changes. Do not start Phase 6 or commit without explicit user authorization.
 ---
 
 ## Historical handoff retained below

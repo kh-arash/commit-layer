@@ -4,35 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Protocol
 
-from packages.core import ActionDependency, ExternalEffect
-
-
-@dataclass(frozen=True, slots=True)
-class CompensationPolicyResult:
-    allowed: bool
-    rule_id: str
-    reason: str
-
-
-@dataclass(frozen=True, slots=True)
-class LeasedCompensation:
-    compensation_id: str
-    workspace_id: str
-    transaction_id: str
-    effect: ExternalEffect
-    compensating_action_id: str
-    attempt_no: int
-    idempotency_key: str
-    lease_owner: str
-    mode: Literal["execute", "reconcile"]
-
-
-@dataclass(frozen=True, slots=True)
-class CompensationProviderResult:
-    external_id: str
-    data: dict[str, object]
+from packages.connector_sdk import (
+    CompensationHandler,
+    CompensationPolicyResult,
+    CompensationProviderResult,
+    LeasedCompensation,
+)
+from packages.core import ActionDependency
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,16 +21,6 @@ class CompensationRunResult:
     transaction_id: str | None = None
     compensation_id: str | None = None
     residual_effects: int = 0
-
-
-class CompensationHandler(Protocol):
-    def policy(self, lease: LeasedCompensation) -> CompensationPolicyResult: ...
-
-    def preconditions_hold(self, lease: LeasedCompensation) -> bool: ...
-
-    def compensate(self, lease: LeasedCompensation) -> CompensationProviderResult: ...
-
-    def verify(self, lease: LeasedCompensation) -> tuple[bool, dict[str, object]]: ...
 
 
 class CompensationStore(Protocol):

@@ -2,40 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Protocol
 
-from packages.core.canonical import digest
-
-VerificationStatus = Literal["passed", "failed", "disagreement", "stale", "read_error"]
-
-
-@dataclass(frozen=True, slots=True)
-class VerificationRequest:
-    workspace_id: str
-    transaction_id: str
-    verifier_name: str
-    verifier_version: str
-    expectation: dict[str, object]
-    deadline_at: datetime
-    idempotency_key: str
-    expected_version: int
-
-    @property
-    def expectation_digest(self) -> str:
-        return digest(self.expectation)
-
-
-@dataclass(frozen=True, slots=True)
-class VerificationResult:
-    status: VerificationStatus
-    evidence: dict[str, object]
-    checked_at: datetime
-
-
-class OutcomeVerifier(Protocol):
-    def verify(self, request: VerificationRequest) -> VerificationResult: ...
+from packages.connector_sdk import (
+    OutcomeVerifier,
+    VerificationRequest,
+    VerificationResult,
+    VerificationStatus,
+)
 
 
 class VerificationStore(Protocol):

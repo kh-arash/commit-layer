@@ -9,11 +9,9 @@ from typing import Any
 import httpx
 
 from demo.property_operations.adapter import InMemoryPropertyAdapter
-from demo.property_operations.compensators import PropertyReservationCompensator
+from demo.property_operations.connector import build_property_connector
 from demo.property_operations.domain.phase4_plans import build_phase4_plan_json
-from demo.property_operations.network_adapter import PropertyNetworkAdapter
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
-from demo.property_operations.verifiers import PropertyOutcomeVerifier
 from packages.application.compensation import run_compensation_once
 from packages.application.execution import run_worker_once
 from packages.application.verification import (
@@ -37,18 +35,31 @@ def prepare_phase4_transaction(
     notification_fault: str | None = None,
     cancellation_fault: str | None = None,
     omit_irreversible_gate: bool = False,
+    provider_url: str | None = None,
     now: datetime = _PHASE4_TIME,
 ) -> dict[str, Any]:
-    preflight = run_property_preflight(
-        build_phase4_plan_json(
-            notification_fault=notification_fault,
-            cancellation_fault=cancellation_fault,
-            omit_irreversible_gate=omit_irreversible_gate,
-        ),
-        transaction_id=transaction_id,
-        adapter=InMemoryPropertyAdapter(),
-        observed_at=now,
+    serialized_plan = build_phase4_plan_json(
+        notification_fault=notification_fault,
+        cancellation_fault=cancellation_fault,
+        omit_irreversible_gate=omit_irreversible_gate,
     )
+    if provider_url is None:
+        preflight = run_property_preflight(
+            serialized_plan,
+            transaction_id=transaction_id,
+            adapter=InMemoryPropertyAdapter(),
+            observed_at=now,
+        )
+    else:
+        connector = build_property_connector(provider_url)
+        preflight = run_property_preflight(
+            serialized_plan,
+            transaction_id=transaction_id,
+            adapter=connector,
+            observed_at=now,
+            preflight_hook=connector.preflight,
+            projection_hook=connector.project,
+        )
     if preflight.transaction.state != "READY":
         return {"state": preflight.transaction.state, "change_set": preflight.change_set}
     repository.persist_preflight(
@@ -79,7 +90,7 @@ def drive_execution(
     transaction_id: str,
     now: datetime = _PHASE4_TIME,
 ) -> dict[str, Any]:
-    adapter = PropertyNetworkAdapter(provider_url)
+    adapter = build_property_connector(provider_url)
     for offset in range(1, 12):
         view = repository.transaction_view(workspace_id, transaction_id)
         if view["state"] != "EXECUTING":
@@ -115,7 +126,7 @@ def verify_outcome(
     )
     return run_synchronous_verification(
         repository,
-        PropertyOutcomeVerifier(provider_url),
+        build_property_connector(provider_url).outcome_verifier("property.outcome", "0.4.0"),
         request,
         now=now,
     ).status
@@ -138,7 +149,7 @@ def compensate_transaction(
         reason="contain Phase 4 partial failure",
         now=datetime.now(UTC),
     )
-    handler = PropertyReservationCompensator(provider_url)
+    handler = build_property_connector(provider_url).compensation_handler("vendor_reserved")
     for _ in range(10):
         result = run_compensation_once(
             repository,
@@ -178,7 +189,10 @@ def run_phase4_demo(
     _reset_provider(provider_url)
     verified_tx = f"{workspace_id}:verified"
     prepare_phase4_transaction(
-        repository, workspace_id=verified_workspace, transaction_id=verified_tx
+        repository,
+        workspace_id=verified_workspace,
+        transaction_id=verified_tx,
+        provider_url=provider_url,
     )
     verified_execution = drive_execution(
         repository,
@@ -203,6 +217,7 @@ def run_phase4_demo(
         workspace_id=compensated_workspace,
         transaction_id=compensated_tx,
         notification_fault="fail_before_effect",
+        provider_url=provider_url,
     )
     before_failure = drive_execution(
         repository,
@@ -227,6 +242,7 @@ def run_phase4_demo(
         workspace_id=residual_workspace,
         transaction_id=residual_tx,
         notification_fault="wrong_recipient_after_success",
+        provider_url=provider_url,
     )
     drive_execution(
         repository,
