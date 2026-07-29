@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import time
 from datetime import UTC, datetime
@@ -13,6 +14,8 @@ from packages.persistence_postgres import (
     build_session_factory,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -24,12 +27,19 @@ def main() -> None:
         os.environ.get("PROPERTY_PROVIDER_URL", "http://127.0.0.1:8011")
     )
     while True:
-        result = run_worker_once(
-            repository,
-            adapter,
-            worker_id=args.worker_id,
-            now=datetime.now(UTC),
-        )
+        try:
+            result = run_worker_once(
+                repository,
+                adapter,
+                worker_id=args.worker_id,
+                now=datetime.now(UTC),
+            )
+        except Exception:
+            logger.exception("worker iteration failed", extra={"worker_id": args.worker_id})
+            if args.once:
+                raise
+            time.sleep(0.2)
+            continue
         if args.once:
             print(result)
             return

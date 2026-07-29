@@ -1,4 +1,4 @@
-"""SQLAlchemy rows used by the Phase 3 PostgreSQL execution slice."""
+"""SQLAlchemy rows used by the Phase 4 PostgreSQL execution slice."""
 
 from __future__ import annotations
 
@@ -95,6 +95,7 @@ class TransactionRow(Base):
     plan_digest: Mapped[str] = mapped_column(String(80))
     change_set_digest: Mapped[str] = mapped_column(String(80))
     commit_idempotency_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    compensation_idempotency_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(BigInteger, default=1)
@@ -214,6 +215,8 @@ class AuditEventRow(Base):
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actor_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    previous_hash: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    event_hash: Mapped[str] = mapped_column(String(80))
 
 
 class ExecutionAttemptRow(Base):
@@ -267,6 +270,78 @@ class ExternalEffectRow(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CompensationRow(Base):
+    __tablename__ = "compensations"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "external_effect_id", "attempt_no"),
+        UniqueConstraint("workspace_id", "idempotency_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    transaction_id: Mapped[str] = mapped_column(ForeignKey("transactions.id"), index=True)
+    external_effect_id: Mapped[str] = mapped_column(ForeignKey("external_effects.id"), index=True)
+    compensating_action_id: Mapped[str] = mapped_column(String(160))
+    sequence_no: Mapped[int] = mapped_column(Integer)
+    attempt_no: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(32), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str] = mapped_column(String(256))
+    policy_decision: Mapped[str] = mapped_column(String(32))
+    precondition_status: Mapped[str] = mapped_column(String(32))
+    provider_external_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    verification_status: Mapped[str] = mapped_column(String(32))
+    verification_evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    residual_effect: Mapped[bool] = mapped_column(Boolean, default=True)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(BigInteger, default=1)
+
+
+class VerificationRow(Base):
+    __tablename__ = "verifications"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "transaction_id",
+            "verifier_name",
+            "verifier_version",
+            "expectation_digest",
+        ),
+        UniqueConstraint("workspace_id", "idempotency_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    transaction_id: Mapped[str] = mapped_column(ForeignKey("transactions.id"), index=True)
+    verifier_name: Mapped[str] = mapped_column(String(160))
+    verifier_version: Mapped[str] = mapped_column(String(32))
+    expectation_digest: Mapped[str] = mapped_column(String(80))
+    idempotency_key: Mapped[str] = mapped_column(String(256))
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReceiptRow(Base):
+    __tablename__ = "receipts"
+    __table_args__ = (UniqueConstraint("workspace_id", "transaction_id"),)
+
+    id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    transaction_id: Mapped[str] = mapped_column(ForeignKey("transactions.id"), index=True)
+    canonical_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    root_event_hash: Mapped[str] = mapped_column(String(80))
+    digest: Mapped[str] = mapped_column(String(80))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class OutboxRow(Base):
     __tablename__ = "outbox"
     __table_args__ = (UniqueConstraint("workspace_id", "event_type", "dedupe_key"),)
@@ -310,13 +385,16 @@ __all__ = [
     "Base",
     "CallbackInboxRow",
     "ChangeSetRow",
+    "CompensationRow",
     "ExecutionAttemptRow",
     "ExternalEffectRow",
     "IntentRevisionRow",
     "IntentRow",
     "OutboxRow",
     "PlanRevisionRow",
+    "ReceiptRow",
     "StateSnapshotRow",
     "TransactionRow",
+    "VerificationRow",
     "WorkspaceRow",
 ]

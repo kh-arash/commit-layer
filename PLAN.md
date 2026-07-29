@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 3 implemented — awaiting reviewer approval; Phase 4+ not authorized**
+Status: **Phase 4 implemented — awaiting reviewer approval; Phase 5+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -482,7 +482,7 @@ The user explicitly approved Phase 1 and authorized Phase 2. That direction is t
 
 ## Phase 3 — Reliable and idempotent execution
 
-Status: [x] implemented — awaiting reviewer approval
+Status: [x] approved
 
 ### Goal
 
@@ -612,13 +612,13 @@ tests/{migration,integration,reliability}/
 - Development headers and a Compose secret model trusted application context; production identity/secret management remains later hardening work.
 - No broker, Temporal, compensation, generalized verifier, receipt/signing, public SDK, frontend framework, Kubernetes, or hosted infrastructure was introduced.
 
-**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 3 approval before any Phase 4 work.
+**Phase decision:** Phase 3 was explicitly approved on 2026-07-28; Phase 4 implementation is recorded below.
 
 ---
 
 ## Phase 4 — Compensation, irreversible effects, verification, and receipt digest
 
-Status: [ ] not approved
+Status: [x] implemented — awaiting reviewer approval
 
 ### Goal
 
@@ -701,6 +701,50 @@ tests/{compensation,verification,receipt}/
 ### Dependencies
 
 - Phase 3 attempt/effect ledger and reliable worker.
+
+#### Implementation progress (2026-07-28)
+
+- CV-01 complete: durable compensation requests select confirmed compensable effects, run in reverse dependency order, and give reservation cancellation its own policy, current-state precondition, stable key, lease, provider call, and post-call verification.
+- CV-02 complete: the versioned Property Operations verifier reads source-of-record state independently of execute responses and persists pass, failure, disagreement, stale evidence, and read errors synchronously.
+- CV-03 complete: every durable audit event is canonically hash-linked; terminal unsigned receipts cover pinned artifacts, effects, compensation, verifier evidence digests, residual effects, the chain head, and a final SHA-256 digest.
+- The Property Operations plan now places a compensable vendor reservation before the irreversible tenant notification; deterministic preflight rejects a missing gate.
+
+#### Acceptance results
+
+- Irreversible gate: met; a notification without the reservation dependency is blocked before persistence/execution, and failed or unknown prerequisites do not release dependents.
+- Honest compensation: met; successful cancellation ends `COMPENSATED` only with zero residuals, while consumed-reservation races, provider cancellation failures, and irreversible notification effects remain visible in durable `MANUAL_REVIEW`. No event or receipt claims universal rollback.
+- Explicit verification: met; only a synchronous `passed` result produces `VERIFIED`. Failure, disagreement, stale evidence/deadline, and read error persist evidence and fail closed.
+- Receipt integrity: met; local validation rejects event mutation, reordering, truncation, chain-head mismatch, and receipt-body mutation.
+- Early trust boundary: met; there is no signing dependency or signature database column, the receipt reports `signature: null`, and documentation explicitly denies offline-signature and privileged-administrator resistance.
+
+#### Metric results
+
+- Representative Phase 4 compensation success rate: 2/2 (100%) across the before-irreversible and after-irreversible scenarios.
+- Representative verification failure rate: 1/2 (50%), from the deliberate wrong-recipient fixture.
+- Terminal scenario coverage: `VERIFIED`, `COMPENSATED`, and residual `MANUAL_REVIEW`; all three generated receipts passed local validation.
+
+#### Validation results
+
+- `uv lock --check`, Ruff lint/format, strict Mypy, architecture guard, and Phase 1/2 demos passed.
+- Strict Mypy passed across 90 source files; Ruff format checked 93 files.
+- Clean Compose reliability suite: 69 tests passed with one upstream FastAPI/Starlette test-client deprecation warning.
+- Clean Compose build, Phase 3 and Phase 4 reports, provider/database health, Alembic upgrade, and Alembic model-drift check passed.
+
+#### Review corrections (2026-07-29)
+
+- API preflight now captures the policy snapshot from the live Property Operations provider and fails closed with HTTP 503 when observation is unavailable; a non-reset two-transaction regression proves later submissions see earlier provider effects.
+- A concurrent confirmed-idempotency-key collision is contained inside a database savepoint: one effect remains confirmed, the loser records probable evidence and durable `MANUAL_REVIEW`, dependents stay blocked, and the worker process continues servicing later iterations.
+- The durable Property Operations adapter now raises for unsupported semantic types before any provider read, so `property.work_order.create` cannot masquerade as an ordinary business-precondition failure.
+- Four review regressions cover provider-backed preflight, unavailable observation, concurrent confirmed-key collision, and unsupported action handling. No Phase 5 abstraction or infrastructure was introduced.
+
+#### Boundaries and deviations
+
+- Compensation and verification remain narrow internal application ports exercised by Property Operations; no public SDK was extracted.
+- Verification is synchronous; no scheduler, queue, broker, Temporal, Redis, or retry/compensation workflow engine was introduced.
+- Receipts are hash-linked and unsigned. No Ed25519, key management, external timestamping, notarization, or offline verifier was introduced.
+- The read view remains API/CLI based; no frontend framework or hosted infrastructure was added.
+
+**Phase decision:** implementation acceptance criteria are met. Stop here for explicit Phase 4 review and approval before any Phase 5 work.
 
 ---
 

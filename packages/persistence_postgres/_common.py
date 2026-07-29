@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from packages.application.receipt import hash_event
 from packages.core import Action, ExecutionAttempt
 
 from .models import (
@@ -87,30 +88,42 @@ class RepositoryBase:
         event_type: str,
         payload: dict[str, Any],
         occurred_at: datetime,
-    ) -> None:
-        sequence = (
-            int(
-                session.scalar(
-                    select(func.coalesce(func.max(AuditEventRow.sequence), 0)).where(
-                        AuditEventRow.workspace_id == transaction.workspace_id,
-                        AuditEventRow.transaction_id == transaction.id,
-                    )
-                )
-                or 0
+        *,
+        actor_id: str | None = None,
+    ) -> AuditEventRow:
+        previous = session.scalar(
+            select(AuditEventRow)
+            .where(
+                AuditEventRow.workspace_id == transaction.workspace_id,
+                AuditEventRow.transaction_id == transaction.id,
             )
-            + 1
+            .order_by(AuditEventRow.sequence.desc())
+            .limit(1)
         )
-        session.add(
-            AuditEventRow(
-                workspace_id=transaction.workspace_id,
-                transaction_id=transaction.id,
-                sequence=sequence,
-                event_type=event_type,
-                payload_json=payload,
-                occurred_at=occurred_at,
-                actor_id=None,
-            )
+        sequence = 1 if previous is None else previous.sequence + 1
+        previous_hash = None if previous is None else previous.event_hash
+        material = {
+            "transaction_id": transaction.id,
+            "sequence": sequence,
+            "event_type": event_type,
+            "payload": payload,
+            "occurred_at": occurred_at.isoformat(),
+            "actor_id": actor_id,
+        }
+        row = AuditEventRow(
+            workspace_id=transaction.workspace_id,
+            transaction_id=transaction.id,
+            sequence=sequence,
+            event_type=event_type,
+            payload_json=payload,
+            occurred_at=occurred_at,
+            actor_id=actor_id,
+            previous_hash=previous_hash,
+            event_hash=hash_event(previous_hash, material),
         )
+        session.add(row)
+        session.flush()
+        return row
 
     @staticmethod
     def _action_row_id(transaction_id: str, action_id: str) -> str:

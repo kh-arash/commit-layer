@@ -21,7 +21,6 @@ from .models import (
     ActionRow,
     ActorRow,
     ApprovalRow,
-    AuditEventRow,
     ChangeSetRow,
     IntentRevisionRow,
     IntentRow,
@@ -114,6 +113,7 @@ class ArtifactStore(RepositoryBase):
                     plan_digest=transaction.current_plan.canonical_digest,
                     change_set_digest=change_set.canonical_digest,
                     commit_idempotency_key=None,
+                    compensation_idempotency_key=None,
                     created_at=now,
                     updated_at=now,
                     version=1,
@@ -216,17 +216,17 @@ class ArtifactStore(RepositoryBase):
                     created_at=now,
                 )
             )
+            persisted_transaction = session.get(TransactionRow, transaction.transaction_id)
+            if persisted_transaction is None:
+                raise PersistenceConflict("persisted transaction disappeared")
             for event in timeline:
-                session.add(
-                    AuditEventRow(
-                        workspace_id=workspace_id,
-                        transaction_id=transaction.transaction_id,
-                        sequence=event.sequence,
-                        event_type=event.event_type,
-                        payload_json=to_primitive(event.payload),
-                        occurred_at=now,
-                        actor_id=transaction.intent.actor_id,
-                    )
+                self._append_event(
+                    session,
+                    persisted_transaction,
+                    event.event_type,
+                    to_primitive(event.payload),
+                    now,
+                    actor_id=transaction.intent.actor_id,
                 )
         return True
 

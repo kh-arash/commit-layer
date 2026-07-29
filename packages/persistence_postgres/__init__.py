@@ -1,4 +1,4 @@
-"""PostgreSQL persistence used by the approved Phase 3 execution slice."""
+"""PostgreSQL persistence used by the approved Phase 4 execution slice."""
 
 from .database import build_engine, build_session_factory, database_url
 from .models import Base

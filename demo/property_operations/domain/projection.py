@@ -34,6 +34,15 @@ def project_property_plan(
                     "incident_key": action.input.get("incident_key"),
                 }
             )
+        if action.semantic_type == "property.vendor.reserve":
+            records.append(
+                {
+                    "action_id": action.action_id,
+                    "semantic_type": action.semantic_type,
+                    "target": dict(action.target),
+                    "incident_key": action.input.get("incident_key"),
+                }
+            )
         if action.semantic_type == "property.vendor.dispatch":
             amount = action.input.get("estimated_cost")
             irreversible_effects.append(

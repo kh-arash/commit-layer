@@ -1,4 +1,4 @@
-"""Workspace-scoped callback inbox and read models for Phase 3."""
+"""Workspace-scoped callback inbox and read models through Phase 4."""
 
 from __future__ import annotations
 
@@ -20,8 +20,10 @@ from .models import (
     ActionRow,
     AuditEventRow,
     CallbackInboxRow,
+    CompensationRow,
     ExecutionAttemptRow,
     ExternalEffectRow,
+    VerificationRow,
 )
 
 
@@ -116,6 +118,43 @@ class QueryStore(RepositoryBase):
                 )
                 .order_by(ExternalEffectRow.first_seen_at, ExternalEffectRow.id)
             ).all()
+            compensations = session.scalars(
+                select(CompensationRow)
+                .where(
+                    CompensationRow.workspace_id == workspace_id,
+                    CompensationRow.transaction_id == transaction_id,
+                )
+                .order_by(CompensationRow.sequence_no)
+            ).all()
+            verifications = session.scalars(
+                select(VerificationRow)
+                .where(
+                    VerificationRow.workspace_id == workspace_id,
+                    VerificationRow.transaction_id == transaction_id,
+                )
+                .order_by(VerificationRow.checked_at)
+            ).all()
+            action_by_id = {action.id: action for action in actions}
+            compensation_by_effect = {
+                compensation.external_effect_id: compensation for compensation in compensations
+            }
+            residual_effects = []
+            for effect in effects:
+                action = action_by_id[effect.action_id]
+                compensation = compensation_by_effect.get(effect.id)
+                residual = effect.certainty in {"probable", "unknown"} or (
+                    transaction.state in {"MANUAL_REVIEW", "COMPENSATING", "VERIFICATION_FAILED"}
+                    and effect.certainty == "confirmed"
+                    and (
+                        action.reversibility in {"irreversible", "unknown"}
+                        or (
+                            action.reversibility == "compensable"
+                            and (compensation is None or compensation.state != "COMPENSATED")
+                        )
+                    )
+                )
+                if residual:
+                    residual_effects.append(effect.id)
             return {
                 "transaction_id": transaction.id,
                 "workspace_id": transaction.workspace_id,
@@ -149,9 +188,40 @@ class QueryStore(RepositoryBase):
                         "external_id": effect.external_id,
                         "certainty": effect.certainty,
                         "idempotency_key": effect.idempotency_key,
+                        "reversibility": action_by_id[effect.action_id].reversibility,
+                        "compensation_state": (
+                            compensation_by_effect[effect.id].state
+                            if effect.id in compensation_by_effect
+                            else None
+                        ),
+                        "residual": effect.id in residual_effects,
                     }
                     for effect in effects
                 ],
+                "compensations": [
+                    {
+                        "compensation_id": row.id,
+                        "external_effect_id": row.external_effect_id,
+                        "compensating_action_id": row.compensating_action_id,
+                        "state": row.state,
+                        "policy_decision": row.policy_decision,
+                        "precondition_status": row.precondition_status,
+                        "verification_status": row.verification_status,
+                        "residual_effect": row.residual_effect,
+                    }
+                    for row in compensations
+                ],
+                "verifications": [
+                    {
+                        "verification_id": row.id,
+                        "verifier_name": row.verifier_name,
+                        "verifier_version": row.verifier_version,
+                        "status": row.status,
+                        "expectation_digest": row.expectation_digest,
+                    }
+                    for row in verifications
+                ],
+                "residual_effects": residual_effects,
             }
 
     def timeline(self, workspace_id: str, transaction_id: str) -> list[dict[str, Any]]:
@@ -171,6 +241,9 @@ class QueryStore(RepositoryBase):
                     "event_type": row.event_type,
                     "payload": row.payload_json,
                     "occurred_at": row.occurred_at.isoformat(),
+                    "actor_id": row.actor_id,
+                    "previous_hash": row.previous_hash,
+                    "event_hash": row.event_hash,
                 }
                 for row in rows
             ]
@@ -213,6 +286,29 @@ class QueryStore(RepositoryBase):
                 "unknown_effects": len(uncertain),
                 "unknown_effect_rate": len(uncertain) / len(effects) if effects else 0.0,
                 "reconciliation_successes": reconciled,
+            }
+
+    def phase4_metrics(self, workspace_id: str) -> dict[str, float | int]:
+        with self._factory() as session:
+            compensations = session.scalars(
+                select(CompensationRow).where(CompensationRow.workspace_id == workspace_id)
+            ).all()
+            verifications = session.scalars(
+                select(VerificationRow).where(VerificationRow.workspace_id == workspace_id)
+            ).all()
+            successful_compensations = sum(1 for row in compensations if row.state == "COMPENSATED")
+            failed_verifications = sum(1 for row in verifications if row.status != "passed")
+            return {
+                "compensations": len(compensations),
+                "successful_compensations": successful_compensations,
+                "compensation_success_rate": (
+                    successful_compensations / len(compensations) if compensations else 0.0
+                ),
+                "verifications": len(verifications),
+                "failed_verifications": failed_verifications,
+                "verification_failure_rate": (
+                    failed_verifications / len(verifications) if verifications else 0.0
+                ),
             }
 
     def approval_binding(self, workspace_id: str, transaction_id: str) -> dict[str, Any]:

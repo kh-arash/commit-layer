@@ -63,7 +63,7 @@ class ExecutionStore(Protocol):
 
     def record_confirmed(
         self, lease: LeasedAction, effect: ProviderEffect, *, now: datetime
-    ) -> None: ...
+    ) -> Literal["confirmed", "manual_review"]: ...
 
     def record_absent_and_retry(
         self, lease: LeasedAction, result: ReconciliationResult, *, now: datetime
@@ -123,10 +123,15 @@ def run_worker_once(
         return WorkerResult("retry_scheduled", lease.transaction_id, lease.action.action_id)
     if crash_at == "after_provider_call":
         raise WorkerCrash("injected crash after provider call")
-    store.record_confirmed(lease, effect, now=now)
+    completion = store.record_confirmed(lease, effect, now=now)
     if crash_at == "after_local_commit":
         raise WorkerCrash("injected crash after local commit")
-    return WorkerResult("confirmed", lease.transaction_id, lease.action.action_id, "confirmed")
+    return WorkerResult(
+        completion,
+        lease.transaction_id,
+        lease.action.action_id,
+        "confirmed" if completion == "confirmed" else "probable",
+    )
 
 
 def _reconcile(
@@ -141,7 +146,7 @@ def _reconcile(
         idempotency_key=lease.attempt.idempotency_key,
     )
     if result.certainty == "confirmed" and result.external_id is not None:
-        store.record_confirmed(
+        completion = store.record_confirmed(
             replace(lease, mode="reconcile"),
             ProviderEffect(
                 external_id=result.external_id,
@@ -151,7 +156,12 @@ def _reconcile(
             ),
             now=now,
         )
-        return WorkerResult("reconciled", lease.transaction_id, lease.action.action_id, "confirmed")
+        return WorkerResult(
+            "reconciled" if completion == "confirmed" else "manual_review",
+            lease.transaction_id,
+            lease.action.action_id,
+            "confirmed" if completion == "confirmed" else "probable",
+        )
     if result.certainty == "absent":
         retry_scheduled = store.record_absent_and_retry(lease, result, now=now)
         return WorkerResult(

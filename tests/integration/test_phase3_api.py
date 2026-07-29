@@ -3,11 +3,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
+from datetime import UTC, datetime, timedelta
 
+import httpx
 from fastapi.testclient import TestClient
 
 from apps.api import create_app
 from demo.property_operations.domain.plans import build_phase2_safe_plan_json
+from demo.property_operations.network_adapter import PropertyNetworkAdapter
+from packages.application.execution import run_worker_once
 from packages.persistence_postgres import DurableExecutionRepository
 
 _HEADERS = {
@@ -16,10 +20,30 @@ _HEADERS = {
 }
 
 
-def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
+def test_api_preflight_fails_closed_when_provider_observation_is_unavailable(
     phase3_repository: DurableExecutionRepository,
 ) -> None:
-    client = TestClient(create_app(phase3_repository))
+    client = TestClient(create_app(phase3_repository, provider_url="http://127.0.0.1:1"))
+    response = client.post(
+        "/v1/transactions",
+        headers={**_HEADERS, "Idempotency-Key": "unavailable-provider-request"},
+        json={
+            "transaction_id": "unavailable-provider-transaction",
+            "client_request_id": "unavailable-provider-request",
+            "plan": __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300)),
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Property Operations state observation failed closed"
+
+
+def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
+    phase3_repository: DurableExecutionRepository,
+    property_provider_url: str,
+) -> None:
+    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
     created = client.post(
         "/v1/transactions",
@@ -127,8 +151,10 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
 
 def test_api_persists_separate_exact_digest_approval(
     phase3_repository: DurableExecutionRepository,
+    property_provider_url: str,
 ) -> None:
-    client = TestClient(create_app(phase3_repository))
+    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=525))
     created = client.post(
         "/v1/transactions",
@@ -167,3 +193,61 @@ def test_api_persists_separate_exact_digest_approval(
     )
     assert approved.status_code == 200
     assert approved.json()["state"] == "READY"
+
+
+def test_api_preflight_observes_non_reset_provider_state_between_transactions(
+    phase3_repository: DurableExecutionRepository,
+    property_provider_url: str,
+) -> None:
+    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
+    plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
+    first = client.post(
+        "/v1/transactions",
+        headers={**_HEADERS, "Idempotency-Key": "provider-state-request-1"},
+        json={
+            "transaction_id": "provider-state-transaction-1",
+            "client_request_id": "provider-state-request-1",
+            "plan": plan,
+        },
+    )
+    assert first.status_code == 201
+    committed = client.post(
+        "/v1/transactions/provider-state-transaction-1/commit",
+        headers={
+            **_HEADERS,
+            "Idempotency-Key": "provider-state-commit-1",
+            "If-Match": str(first.json()["version"]),
+        },
+        json={"expected_plan_digest": first.json()["plan_digest"]},
+    )
+    assert committed.status_code == 202
+    adapter = PropertyNetworkAdapter(property_provider_url)
+    now = datetime.now(UTC)
+    for offset in (1, 2):
+        result = run_worker_once(
+            phase3_repository,
+            adapter,
+            worker_id="provider-state-worker",
+            now=now + timedelta(seconds=offset),
+        )
+        assert result.status == "confirmed"
+
+    second = client.post(
+        "/v1/transactions",
+        headers={**_HEADERS, "Idempotency-Key": "provider-state-request-2"},
+        json={
+            "transaction_id": "provider-state-transaction-2",
+            "client_request_id": "provider-state-request-2",
+            "plan": plan,
+        },
+    )
+    assert second.status_code == 201
+    assert second.json()["state"] == "BLOCKED"
+    change_set = client.get(
+        "/v1/transactions/provider-state-transaction-2/change-set",
+        headers={"X-Workspace-ID": "api-workspace"},
+    ).json()
+    assert any(
+        finding["message_code"] == "DISPATCH_ALREADY_EXISTS" for finding in change_set["findings"]
+    )

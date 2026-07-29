@@ -41,4 +41,7 @@ def test_phase3_migration_upgrades_clean_database_and_has_no_drift() -> None:
         "external_effects",
         "outbox",
         "callback_inbox",
+        "compensations",
+        "verifications",
+        "receipts",
     } <= tables

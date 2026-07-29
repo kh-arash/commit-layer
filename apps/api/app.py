@@ -1,4 +1,4 @@
-"""Provisional Phase 3 REST surface for durable Property Operations transactions."""
+"""Provisional Phase 4 REST surface for durable Property Operations transactions."""
 
 from __future__ import annotations
 
@@ -9,13 +9,21 @@ import os
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
-from demo.property_operations.adapter import InMemoryPropertyAdapter
+from demo.property_operations.compensators import PropertyReservationCompensator
+from demo.property_operations.network_adapter import PropertyNetworkAdapter
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
+from demo.property_operations.verifiers import PropertyOutcomeVerifier
+from packages.application.compensation import run_compensation_once
+from packages.application.verification import (
+    VerificationRequest,
+    run_synchronous_verification,
+)
 from packages.core import Approval
 from packages.persistence_postgres import (
     DurableExecutionRepository,
@@ -51,10 +59,28 @@ class CommitRequest(BaseModel):
     expected_plan_digest: str
 
 
-def create_app(repository: DurableExecutionRepository | None = None) -> FastAPI:
+class CompensationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class VerificationTriggerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: str = Field(default="normal", pattern="^(normal|disagreement|stale|read_error)$")
+
+
+def create_app(
+    repository: DurableExecutionRepository | None = None,
+    *,
+    provider_url: str | None = None,
+) -> FastAPI:
     engine = build_engine()
     repo = repository or DurableExecutionRepository(build_session_factory(engine))
-    application = FastAPI(title="CommitLayer Phase 3 API", version="0.3.0")
+    application = FastAPI(title="CommitLayer Phase 4 API", version="0.4.0")
+    property_url = provider_url or os.environ.get("PROPERTY_PROVIDER_URL", "http://127.0.0.1:8011")
+    property_adapter = PropertyNetworkAdapter(property_url, timeout_seconds=2.0)
 
     @application.exception_handler(PersistenceConflict)
     async def persistence_conflict(_request: Request, error: PersistenceConflict) -> JSONResponse:
@@ -81,12 +107,18 @@ def create_app(repository: DurableExecutionRepository | None = None) -> FastAPI:
         if actor_id != "manager-14":
             raise HTTPException(status_code=403, detail="trusted actor is not authorized")
         now = datetime.now(UTC)
-        preflight = run_property_preflight(
-            json.dumps(request.plan),
-            transaction_id=request.transaction_id,
-            adapter=InMemoryPropertyAdapter(),
-            observed_at=now,
-        )
+        try:
+            preflight = run_property_preflight(
+                json.dumps(request.plan),
+                transaction_id=request.transaction_id,
+                adapter=property_adapter,
+                observed_at=now,
+            )
+        except httpx.HTTPError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Property Operations state observation failed closed",
+            ) from error
         repo.persist_preflight(
             workspace_id=workspace_id,
             client_request_id=request.client_request_id,
@@ -186,6 +218,95 @@ def create_app(repository: DurableExecutionRepository | None = None) -> FastAPI:
         )
         return repo.transaction_view(workspace_id, transaction_id)
 
+    @application.post("/v1/transactions/{transaction_id}/compensations")
+    def compensate_transaction(
+        transaction_id: str,
+        request: CompensationRequest,
+        workspace_id: WorkspaceHeader,
+        actor_id: ActorHeader,
+        idempotency_key: IdempotencyHeader,
+        if_match: Annotated[str, Header(alias="If-Match")],
+    ) -> dict[str, Any]:
+        if actor_id != "manager-14":
+            raise HTTPException(status_code=403, detail="trusted actor is not authorized")
+        now = datetime.now(UTC)
+        repo.request_compensation(
+            workspace_id=workspace_id,
+            transaction_id=transaction_id,
+            idempotency_key=idempotency_key,
+            expected_version=_expected_version(if_match),
+            compensators={"vendor_reserved": "property.reservation.cancel"},
+            reason=request.reason,
+            now=now,
+        )
+        handler = PropertyReservationCompensator(property_url)
+        for _ in range(10):
+            result = run_compensation_once(
+                repo,
+                handler,
+                workspace_id=workspace_id,
+                transaction_id=transaction_id,
+                worker_id="api-compensator",
+                now=datetime.now(UTC),
+            )
+            if result.status in {"compensated", "manual_review", "idle"}:
+                break
+        view = repo.transaction_view(workspace_id, transaction_id)
+        if view["state"] in {"COMPENSATED", "MANUAL_REVIEW"}:
+            repo.issue_receipt(
+                workspace_id=workspace_id,
+                transaction_id=transaction_id,
+                expected_version=int(view["version"]),
+                now=datetime.now(UTC),
+            )
+        return repo.transaction_view(workspace_id, transaction_id)
+
+    @application.post("/v1/transactions/{transaction_id}/verifications")
+    def verify_transaction(
+        transaction_id: str,
+        request: VerificationTriggerRequest,
+        workspace_id: WorkspaceHeader,
+        actor_id: ActorHeader,
+        idempotency_key: IdempotencyHeader,
+        if_match: Annotated[str, Header(alias="If-Match")],
+    ) -> dict[str, Any]:
+        if actor_id != "manager-14":
+            raise HTTPException(status_code=403, detail="trusted actor is not authorized")
+        now = datetime.now(UTC)
+        verification_request = VerificationRequest(
+            workspace_id=workspace_id,
+            transaction_id=transaction_id,
+            verifier_name="property.outcome",
+            verifier_version="0.4.0",
+            expectation={
+                "incident_key": "leak:P-104:4B",
+                "outcome": ("one active work order, active reservation, current tenant notified"),
+                "mode": request.mode,
+            },
+            deadline_at=now + timedelta(seconds=30),
+            idempotency_key=idempotency_key,
+            expected_version=_expected_version(if_match),
+        )
+        result = run_synchronous_verification(
+            repo,
+            PropertyOutcomeVerifier(property_url),
+            verification_request,
+            now=now,
+        )
+        view = repo.transaction_view(workspace_id, transaction_id)
+        if result.status == "passed":
+            repo.issue_receipt(
+                workspace_id=workspace_id,
+                transaction_id=transaction_id,
+                expected_version=int(view["version"]),
+                now=datetime.now(UTC),
+            )
+        return repo.transaction_view(workspace_id, transaction_id)
+
+    @application.get("/v1/transactions/{transaction_id}/receipt")
+    def get_receipt(transaction_id: str, workspace_id: WorkspaceHeader) -> dict[str, Any]:
+        return repo.receipt_view(workspace_id, transaction_id)
+
     @application.post("/v1/connectors/property_demo/callbacks/effects")
     async def property_callback(
         request: Request,
@@ -225,6 +346,15 @@ def create_app(repository: DurableExecutionRepository | None = None) -> FastAPI:
         return {"accepted": inserted, "duplicate": not inserted}
 
     return application
+
+
+def _expected_version(if_match: str) -> int:
+    try:
+        return int(if_match.strip('"'))
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400, detail="If-Match must be an integer version"
+        ) from error
 
 
 app = create_app()

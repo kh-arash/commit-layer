@@ -6,11 +6,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import Engine
 
+from demo.property_operations.domain.plans import build_faulty_plan_json
 from demo.property_operations.network_adapter import PropertyNetworkAdapter
 from demo.property_operations.scenario.phase3_demo import (
     prepare_phase3_transaction,
     run_phase3_demo,
 )
+from packages.application import deserialize_plan
 from packages.application.execution import ProviderEffect, WorkerCrash, run_worker_once
 from packages.persistence_postgres import (
     DurableExecutionRepository,
@@ -381,3 +383,61 @@ def test_fresh_repository_instance_resumes_durable_in_flight_attempt(
     assert resumed.status == "reconciled"
     assert len(provider_state["dispatches"]) == 1
     assert view["state"] == "VERIFYING"
+
+
+def test_confirmed_key_collision_contains_loser_without_breaking_worker_processing(
+    phase3_repository: DurableExecutionRepository,
+    property_provider_url: str,
+) -> None:
+    import httpx
+
+    httpx.post(f"{property_provider_url}/reset", timeout=2).raise_for_status()
+    workspace = "confirmed-collision"
+    transaction_ids = ("confirmed-collision:first", "confirmed-collision:second")
+    for transaction_id in transaction_ids:
+        prepare_phase3_transaction(
+            phase3_repository,
+            workspace_id=workspace,
+            transaction_id=transaction_id,
+            fault=None,
+        )
+    adapter = PropertyNetworkAdapter(property_provider_url)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda worker_id: run_worker_once(
+                    phase3_repository,
+                    adapter,
+                    worker_id=worker_id,
+                    now=NOW + timedelta(seconds=1),
+                ),
+                ("collision-worker-1", "collision-worker-2"),
+            )
+        )
+
+    views = [
+        phase3_repository.transaction_view(workspace, transaction_id)
+        for transaction_id in transaction_ids
+    ]
+    assert sorted(result.status for result in results) == ["confirmed", "manual_review"]
+    assert sorted(effect["certainty"] for view in views for effect in view["effects"]) == [
+        "confirmed",
+        "probable",
+    ]
+    assert sum(view["state"] == "MANUAL_REVIEW" for view in views) == 1
+    manual = next(view for view in views if view["state"] == "MANUAL_REVIEW")
+    assert manual["attempts"][0]["error_class"] == "ConfirmedEffectCollision"
+    assert any(
+        event["event_type"] == "CONFIRMED_EFFECT_COLLISION"
+        for event in phase3_repository.timeline(workspace, str(manual["transaction_id"]))
+    )
+
+
+def test_unsupported_durable_action_type_fails_loudly() -> None:
+    plan = deserialize_plan(build_faulty_plan_json(), transaction_id="unsupported-create")
+    create_action = next(
+        action for action in plan.actions if action.semantic_type == "property.work_order.create"
+    )
+
+    with pytest.raises(ValueError, match="unsupported durable property action"):
+        PropertyNetworkAdapter("http://127.0.0.1:1").preconditions_hold(create_action)

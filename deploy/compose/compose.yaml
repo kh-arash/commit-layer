@@ -1,4 +1,4 @@
-name: commitlayer-phase3
+name: commitlayer-phase4
 
 x-app: &app
   build:
@@ -75,7 +75,7 @@ services:
 
   reliability:
     <<: *app
-    command: ["uv", "run", "pytest", "tests/migration", "tests/integration", "tests/reliability"]
+    command: ["uv", "run", "pytest"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,6 +88,18 @@ services:
     environment:
       <<: *app-env
       COMMITLAYER_DEMO_WORKSPACE: compose-phase3-demo
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      property-demo:
+        condition: service_healthy
+
+  phase4-demo:
+    <<: *app
+    command: ["uv", "run", "python", "-m", "apps.phase4_transaction_view"]
+    environment:
+      <<: *app-env
+      COMMITLAYER_DEMO_WORKSPACE: compose-phase4-demo
     depends_on:
       migrate:
         condition: service_completed_successfully

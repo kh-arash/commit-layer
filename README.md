@@ -1,8 +1,10 @@
 # CommitLayer
 
-CommitLayer is a Property Operations walking skeleton for reviewable plans and durable, idempotent execution. Phases 1-2 demonstrate deterministic preflight and exact-digest approval. Phase 3 persists approved transactions in PostgreSQL, leases work through a transactional outbox, records attempts/effect certainty, reconciles ambiguous outcomes before retrying, deduplicates callbacks, and contains unknown effects in manual review.
+CommitLayer is a Property Operations walking skeleton for reviewable plans, durable idempotent execution, contained partial failure, source-of-record outcome verification, and tamper-evident unsigned receipts.
 
-Phase 3 deliberately stops at `VERIFYING`: connector-authored verification, compensation, receipt digests, signing, public SDKs, brokers, and hosted infrastructure belong to later unapproved phases.
+Phases 1–2 provide deterministic preflight, visible remediation, and exact-digest approval. Phase 3 adds PostgreSQL execution, stable idempotency, reconciliation, and unknown-effect containment. Phase 4 adds dependency-gated irreversible work, explicit reservation cancellation with current-state checks, synchronous connector-authored verification, residual-effect reporting, hash-linked audit events, and a final SHA-256 receipt digest.
+
+The Phase 4 receipt is unsigned. It does not resist an administrator who can replace both database evidence and the stored digest, and it does not prove that a provider reported truthful state. Signing, offline verification, public SDKs, brokers, workflow engines, frontend frameworks, and hosted infrastructure remain deferred.
 
 ## Prerequisites
 
@@ -24,13 +26,19 @@ Phase 2 preview and decision report:
 uv run python -m apps.read_only_transaction_view
 ```
 
-Phase 3 durable reliability report in Compose:
+Phase 3 durable reliability report:
 
 ```powershell
 docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
 ```
 
-Start the Phase 3 API, worker, PostgreSQL, and Property Operations provider:
+Phase 4 contained-outcome and unsigned-receipt report:
+
+```powershell
+docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
+```
+
+Start the API, worker, PostgreSQL, and Property Operations provider:
 
 ```powershell
 docker compose -f deploy/compose/compose.yaml up -d --build --wait api worker
@@ -40,7 +48,7 @@ The API is exposed at `http://127.0.0.1:8008`; the demo provider is exposed at `
 
 ## Validate
 
-Run all commands from the repository root. The Compose reliability service supplies the required PostgreSQL and provider settings for Phase 3 tests.
+Run all commands from the repository root:
 
 ```powershell
 uv lock --check
@@ -56,11 +64,12 @@ docker compose -f deploy/compose/compose.yaml down --volumes
 docker compose -f deploy/compose/compose.yaml build
 docker compose -f deploy/compose/compose.yaml run --rm reliability
 docker compose -f deploy/compose/compose.yaml run --rm phase3-demo
+docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
 docker compose -f deploy/compose/compose.yaml up -d --wait postgres property-demo
 uv run alembic upgrade head
 uv run alembic check
 ```
 
-For host-side Phase 3 tests, set `COMMITLAYER_TEST_DATABASE_URL` and `PROPERTY_PROVIDER_URL`; otherwise database/network tests skip. The default host database URL is `postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:54329/commitlayer`.
+For host-side database/network tests, set `COMMITLAYER_TEST_DATABASE_URL` and `PROPERTY_PROVIDER_URL`; otherwise those tests skip. The default host database URL is `postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:54329/commitlayer`.
 
-Operational recovery procedures are in `docs/PHASE3_OPERATIONS.md`.
+Phase 3 recovery procedures are in `docs/PHASE3_OPERATIONS.md`. Phase 4 compensation, verification, residual-effect, and receipt limitations are in `docs/PHASE4_OUTCOMES.md`.

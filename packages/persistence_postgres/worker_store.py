@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from packages.application.execution import LeasedAction, ProviderEffect, ReconciliationResult
@@ -118,36 +119,57 @@ class WorkerStore(RepositoryBase):
 
     def record_confirmed(
         self, lease: LeasedAction, effect: ProviderEffect, *, now: datetime
-    ) -> None:
+    ) -> Literal["confirmed", "manual_review"]:
         aware(now)
         with self._factory.begin() as session:
             action, attempt, outbox, transaction = self._locked_execution_rows(session, lease)
-            existing = session.scalar(
-                select(ExternalEffectRow).where(
-                    ExternalEffectRow.workspace_id == lease.workspace_id,
-                    ExternalEffectRow.connector_name == action.connector_name,
-                    ExternalEffectRow.idempotency_key == action.idempotency_key,
-                    ExternalEffectRow.certainty == "confirmed",
+            existing = self._confirmed_effect(session, action)
+            if existing is not None:
+                self._record_confirmed_collision(
+                    session,
+                    action,
+                    attempt,
+                    outbox,
+                    transaction,
+                    effect,
+                    existing,
+                    now,
                 )
+                return "manual_review"
+            candidate = ExternalEffectRow(
+                id=f"{attempt.id}:effect:confirmed",
+                workspace_id=lease.workspace_id,
+                transaction_id=lease.transaction_id,
+                action_id=action.id,
+                attempt_id=attempt.id,
+                connector_name=action.connector_name,
+                external_id=effect.external_id,
+                effect_type=effect.effect_type,
+                certainty="confirmed",
+                idempotency_key=action.idempotency_key,
+                observed_version=effect.observed_version,
+                effect_json=effect.data,
+                first_seen_at=now,
             )
-            if existing is None:
-                session.add(
-                    ExternalEffectRow(
-                        id=f"{attempt.id}:effect:confirmed",
-                        workspace_id=lease.workspace_id,
-                        transaction_id=lease.transaction_id,
-                        action_id=action.id,
-                        attempt_id=attempt.id,
-                        connector_name=action.connector_name,
-                        external_id=effect.external_id,
-                        effect_type=effect.effect_type,
-                        certainty="confirmed",
-                        idempotency_key=action.idempotency_key,
-                        observed_version=effect.observed_version,
-                        effect_json=effect.data,
-                        first_seen_at=now,
-                    )
+            try:
+                with session.begin_nested():
+                    session.add(candidate)
+                    session.flush()
+            except IntegrityError:
+                existing = self._confirmed_effect(session, action)
+                if existing is None:
+                    raise
+                self._record_confirmed_collision(
+                    session,
+                    action,
+                    attempt,
+                    outbox,
+                    transaction,
+                    effect,
+                    existing,
+                    now,
                 )
+                return "manual_review"
             attempt.state = "CONFIRMED"
             attempt.ended_at = now
             attempt.response_metadata_json = {
@@ -197,6 +219,7 @@ class WorkerStore(RepositoryBase):
                 )
             transaction.updated_at = now
             transaction.version += 1
+            return "confirmed"
 
     def record_absent_and_retry(
         self, lease: LeasedAction, result: ReconciliationResult, *, now: datetime
@@ -326,6 +349,73 @@ class WorkerStore(RepositoryBase):
                 },
                 now,
             )
+
+    @staticmethod
+    def _confirmed_effect(session: Session, action: ActionRow) -> ExternalEffectRow | None:
+        return session.scalar(
+            select(ExternalEffectRow).where(
+                ExternalEffectRow.workspace_id == action.workspace_id,
+                ExternalEffectRow.connector_name == action.connector_name,
+                ExternalEffectRow.idempotency_key == action.idempotency_key,
+                ExternalEffectRow.certainty == "confirmed",
+            )
+        )
+
+    def _record_confirmed_collision(
+        self,
+        session: Session,
+        action: ActionRow,
+        attempt: ExecutionAttemptRow,
+        outbox: OutboxRow,
+        transaction: TransactionRow,
+        effect: ProviderEffect,
+        existing: ExternalEffectRow | None,
+        now: datetime,
+    ) -> None:
+        self._add_effect(
+            session,
+            action,
+            attempt,
+            ReconciliationResult(
+                "probable",
+                external_id=effect.external_id,
+                effect_type=effect.effect_type,
+                observed_version=effect.observed_version,
+                data=effect.data,
+            ),
+            "probable",
+            now,
+        )
+        attempt.state = "MANUAL_REVIEW"
+        attempt.ended_at = now
+        attempt.error_class = "ConfirmedEffectCollision"
+        attempt.response_metadata_json = {
+            "external_id": effect.external_id,
+            "effect_type": effect.effect_type,
+            "confirmed_key_collision": True,
+            "winner_effect_id": None if existing is None else existing.id,
+        }
+        action.state = "MANUAL_REVIEW"
+        self._clear_action_lease(action, now)
+        outbox.processed_at = now
+        outbox.lease_owner = None
+        outbox.lease_expires_at = None
+        transaction.state = "MANUAL_REVIEW"
+        transaction.updated_at = now
+        transaction.version += 1
+        self._append_event(
+            session,
+            transaction,
+            "CONFIRMED_EFFECT_COLLISION",
+            {
+                "action_id": action.client_action_id,
+                "attempt_id": attempt.id,
+                "idempotency_key": action.idempotency_key,
+                "winner_effect_id": None if existing is None else existing.id,
+                "dependents_blocked": True,
+            },
+            now,
+        )
 
     def _locked_execution_rows(
         self, session: Session, lease: LeasedAction

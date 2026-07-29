@@ -6,13 +6,16 @@ from .models import (
     Approval,
     AuditEvent,
     ChangeSet,
+    Compensation,
     ExecutionAttempt,
     ExternalEffect,
     Intent,
     PlanRevision,
     PolicyFinding,
+    Receipt,
     StateSnapshot,
     Transaction,
+    Verification,
 )
 
 __all__ = [
@@ -21,11 +24,14 @@ __all__ = [
     "Approval",
     "AuditEvent",
     "ChangeSet",
+    "Compensation",
     "ExecutionAttempt",
     "ExternalEffect",
     "Intent",
     "PlanRevision",
+    "Receipt",
     "PolicyFinding",
     "StateSnapshot",
     "Transaction",
+    "Verification",
 ]

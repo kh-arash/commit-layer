@@ -130,6 +130,11 @@ def phase2_policy_findings(
         for action in plan.actions
         if action.semantic_type == "property.vendor.dispatch"
     }
+    reservation_action_ids = {
+        action.action_id
+        for action in plan.actions
+        if action.semantic_type == "property.vendor.reserve"
+    }
     dependencies = {
         (dependency.action_id, dependency.depends_on_action_id) for dependency in plan.dependencies
     }
@@ -336,6 +341,21 @@ def phase2_policy_findings(
                             "type": "replace_recipient",
                             "recipient_id": current_tenant["tenant_id"],
                         },
+                    )
+                )
+            if reservation_action_ids and not any(
+                (action.action_id, reservation_id) in dependencies
+                for reservation_id in reservation_action_ids
+            ):
+                findings.append(
+                    PolicyFinding(
+                        rule_id="ordering.delay_irreversible.v1",
+                        severity="critical",
+                        outcome="deny",
+                        action_ids=(action.action_id,),
+                        message_code="NOTIFICATION_PRECEDES_RESERVATION",
+                        facts={},
+                        remediation={"type": "add_dependency"},
                     )
                 )
             if dispatch_action_ids and not any(

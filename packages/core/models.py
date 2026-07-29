@@ -241,6 +241,70 @@ class ExternalEffect:
 
 
 @dataclass(frozen=True, slots=True)
+class Compensation:
+    compensation_id: str
+    transaction_id: str
+    external_effect_id: str
+    compensating_action_id: str
+    state: str
+    reason: str
+    attempt_no: int
+    idempotency_key: str
+    policy_decision: str
+    precondition_status: str
+    verification_status: str
+    residual_effect: bool
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.attempt_no < 1:
+            raise ValueError("compensation attempt number must be positive")
+        if self.created_at.tzinfo is None:
+            raise ValueError("compensation timestamp must be timezone-aware")
+
+
+@dataclass(frozen=True, slots=True)
+class Verification:
+    verification_id: str
+    transaction_id: str
+    verifier_name: str
+    verifier_version: str
+    expectation_digest: str
+    status: str
+    evidence: JsonMap
+    checked_at: datetime
+    deadline_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.status not in {
+            "passed",
+            "failed",
+            "disagreement",
+            "stale",
+            "read_error",
+        }:
+            raise ValueError("invalid verification status")
+        if self.checked_at.tzinfo is None or self.deadline_at.tzinfo is None:
+            raise ValueError("verification timestamps must be timezone-aware")
+        object.__setattr__(self, "evidence", _frozen_map(self.evidence))
+
+
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    receipt_id: str
+    transaction_id: str
+    canonical: JsonMap
+    root_event_hash: str
+    digest: str
+    issued_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.issued_at.tzinfo is None:
+            raise ValueError("receipt timestamp must be timezone-aware")
+        object.__setattr__(self, "canonical", _frozen_map(self.canonical))
+
+
+@dataclass(frozen=True, slots=True)
 class Approval:
     transaction_id: str
     workspace_id: str

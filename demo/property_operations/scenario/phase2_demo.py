@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from time import perf_counter_ns
-from typing import Any
+from typing import Any, Protocol
 
 from demo.property_operations.adapter import InMemoryPropertyAdapter
 from demo.property_operations.domain.plans import (
@@ -81,6 +81,16 @@ class PropertyPreflight:
     latency_ms: float
 
 
+class PropertyStateObserver(Protocol):
+    def capture_state_snapshot(
+        self,
+        incident_key: str,
+        *,
+        observed_at: datetime,
+        ttl: timedelta = timedelta(minutes=5),
+    ) -> StateSnapshot: ...
+
+
 def phase2_intent() -> Any:
     # These constraints make the user-confirmed contract visible. Phase 2 authority
     # enforcement is deliberately sourced from the observed adapter snapshot.
@@ -113,7 +123,7 @@ def run_property_preflight(
     serialized_plan: str,
     *,
     transaction_id: str,
-    adapter: InMemoryPropertyAdapter,
+    adapter: PropertyStateObserver,
     observed_at: datetime = _DEMO_TIME,
     evaluated_at: datetime | None = None,
     snapshot_ttl: timedelta = timedelta(minutes=5),
