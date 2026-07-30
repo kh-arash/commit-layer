@@ -1,5 +1,9 @@
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS base
 
+RUN apt-get update \
+    && apt-get upgrade --yes \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /workspace
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src

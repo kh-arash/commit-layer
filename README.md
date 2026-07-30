@@ -100,7 +100,7 @@ uvx pip-audit -r artifacts/requirements-audit.txt
 uv run python scripts/generate_sbom.py --output artifacts/commit-layer.cdx.json
 uv run python scripts/verify_reproducible_build.py
 uv build
-uv run python scripts/validate_wheel_contents.py dist/commit_layer-0.9.0-py3-none-any.whl
+uv run python scripts/validate_wheel_contents.py --wheel dist/commit_layer-0.9.0-py3-none-any.whl
 uv run python -m apps.demo_cli
 uv run python -m apps.read_only_transaction_view
 uv run --isolated --with . python -c "from commitlayer import CommitLayerClient; from commitlayer.connectors import ConnectorManifest; print('public imports available')"
