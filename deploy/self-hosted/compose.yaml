@@ -4,7 +4,8 @@ x-image: &image
   build:
     context: ../..
     dockerfile: deploy/compose/Dockerfile
-  image: commitlayer:0.8.0
+    target: runtime
+  image: commitlayer:0.9.0
 
 x-runtime-env: &runtime-env
   COMMITLAYER_ENVIRONMENT: production
@@ -41,7 +42,7 @@ services:
 
   migrate:
     <<: *image
-    command: ["uv", "run", "alembic", "upgrade", "head"]
+    command: ["alembic", "upgrade", "head"]
     environment:
       COMMITLAYER_DATABASE_URL: postgresql+psycopg://commitlayer_migration:${POSTGRES_MIGRATION_PASSWORD:?required}@postgres:5432/commitlayer
     depends_on:
@@ -50,7 +51,7 @@ services:
 
   property-demo:
     <<: *image
-    command: ["uv", "run", "uvicorn", "demo.property_operations.network_adapter.provider:app", "--host", "0.0.0.0", "--port", "8011"]
+    command: ["uvicorn", "demo.property_operations.network_adapter.provider:app", "--host", "0.0.0.0", "--port", "8011"]
     environment:
       <<: *runtime-env
     healthcheck:
@@ -62,7 +63,7 @@ services:
 
   api:
     <<: *image
-    command: ["uv", "run", "commitlayer-api"]
+    command: ["python", "-m", "apps.property_operations_api"]
     environment:
       <<: *runtime-env
     ports:
@@ -81,7 +82,7 @@ services:
 
   worker:
     <<: *image
-    command: ["uv", "run", "commitlayer-worker"]
+    command: ["python", "-m", "apps.worker"]
     environment:
       <<: *runtime-env
     depends_on:

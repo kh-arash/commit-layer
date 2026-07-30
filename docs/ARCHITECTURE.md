@@ -1,6 +1,6 @@
 # CommitLayer architecture
 
-Status: Phases 1–6 approved; Phase 7 implemented and automated cross-vertical review passed; Phase 8 and later architecture remains proposed.
+Status: Phases 1–8 approved; 0.9 stabilization implemented; Phase 9 remains unapproved.
 
 ## 1. Architectural drivers
 
@@ -704,4 +704,16 @@ Migration/admin authority remains separate.
 adapters. Authoritative business invariants remain deterministic Python policies; the OPA proof
 uses the AuthZEN request shape and fails closed. Bundled connectors remain trusted in-process
 code. Untrusted connector execution, Kubernetes, brokers, hosted control planes, and receipt
-signing are outside the 0.8 boundary.
+signing are outside the 0.9 boundary.
+## 14. Generic API composition and distribution boundary
+
+The stabilized 0.9 modular monolith separates HTTP behavior from vertical assembly:
+
+- `apps.api.create_app` owns generic `/v1` resources and accepts an explicit `ApiDependencies` value. It does not import a demo, construct an engine, or perform runtime connector discovery.
+- `apps.property_operations_api` is the explicit Property Operations composition root. It registers the demo connector and verifier, constructs PostgreSQL for production, installs the scoped callback route, and exports the Uvicorn ASGI application.
+- Health checks, clocks, repositories, verification expectations, and connector/compensation registries are injected narrow dependencies. This is ordinary Python composition, not a dependency-injection framework.
+- Architecture validation rejects vertical imports from `apps/api`, `src/commitlayer`, and generic packages.
+
+The public library lives under `src/commitlayer`. Its wheel contains that namespace plus temporary `packages.*` compatibility re-exports; application bootstraps, demos, tests, documentation, and generated output are excluded. Repository and container entry points invoke explicit application modules. CPython 3.12 and 3.13 are supported and exercised in CI.
+
+This refactor does not change transaction semantics, REST paths, operation IDs, persistence ownership, execution/reconciliation behavior, compensation, verification, RLS, or unsigned-receipt limitations. It also does not create a plugin marketplace, service split, broker, or workflow engine. See ADR-016.

@@ -4,7 +4,10 @@ x-app: &app
   build:
     context: ../..
     dockerfile: deploy/compose/Dockerfile
+    target: test
   environment: &app-env
+    COMMITLAYER_ENVIRONMENT: development
+    COMMITLAYER_AUTH_MODE: development_headers
     COMMITLAYER_DATABASE_URL: postgresql+psycopg://commitlayer:commitlayer@postgres:5432/commitlayer
     COMMITLAYER_TEST_DATABASE_URL: postgresql+psycopg://commitlayer:commitlayer@postgres:5432/commitlayer
     PROPERTY_PROVIDER_URL: http://property-demo:8011
@@ -21,7 +24,7 @@ services:
       POSTGRES_USER: commitlayer
       POSTGRES_PASSWORD: commitlayer
     ports:
-      - "54329:5432"
+      - "127.0.0.1:54329:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U commitlayer -d commitlayer"]
       interval: 2s
@@ -32,19 +35,19 @@ services:
 
   migrate:
     <<: *app
-    command: ["uv", "run", "alembic", "upgrade", "head"]
+    command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
 
   property-demo:
     <<: *app
-    command: ["uv", "run", "uvicorn", "demo.property_operations.network_adapter.provider:app", "--host", "0.0.0.0", "--port", "8011"]
+    command: ["uvicorn", "demo.property_operations.network_adapter.provider:app", "--host", "0.0.0.0", "--port", "8011"]
     environment:
       <<: *app-env
       PROPERTY_FAULT_DELAY_SECONDS: "0.25"
     ports:
-      - "8011:8011"
+      - "127.0.0.1:8011:8011"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health')"]
       interval: 2s
@@ -53,9 +56,9 @@ services:
 
   api:
     <<: *app
-    command: ["uv", "run", "uvicorn", "apps.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["python", "-m", "apps.property_operations_api"]
     ports:
-      - "8008:8000"
+      - "127.0.0.1:8008:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -69,7 +72,7 @@ services:
 
   worker:
     <<: *app
-    command: ["uv", "run", "python", "-m", "apps.worker"]
+    command: ["python", "-m", "apps.worker"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -78,7 +81,7 @@ services:
 
   reliability:
     <<: *app
-    command: ["uv", "run", "pytest"]
+    command: ["pytest"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,7 +90,7 @@ services:
 
   phase3-demo:
     <<: *app
-    command: ["uv", "run", "python", "-m", "apps.durable_transaction_view"]
+    command: ["python", "-m", "apps.durable_transaction_view"]
     environment:
       <<: *app-env
       COMMITLAYER_DEMO_WORKSPACE: compose-phase3-demo
@@ -99,7 +102,7 @@ services:
 
   phase4-demo:
     <<: *app
-    command: ["uv", "run", "python", "-m", "apps.phase4_transaction_view"]
+    command: ["python", "-m", "apps.phase4_transaction_view"]
     environment:
       <<: *app-env
       COMMITLAYER_DEMO_WORKSPACE: compose-phase4-demo
@@ -111,7 +114,7 @@ services:
 
   phase6-demo:
     <<: *app
-    command: ["uv", "run", "python", "-m", "apps.property_operations_benchmark", "--mode", "investor", "--output", "artifacts/phase6"]
+    command: ["python", "-m", "apps.property_operations_benchmark", "--mode", "investor", "--output", "artifacts/phase6"]
     environment:
       <<: *app-env
       COMMITLAYER_DEMO_WORKSPACE: compose-phase6-demo
@@ -124,7 +127,7 @@ services:
         condition: service_healthy
   phase7-demo:
     <<: *app
-    command: ["uv", "run", "python", "-m", "apps.it_operations_demo"]
+    command: ["python", "-m", "apps.it_operations_demo"]
     environment:
       <<: *app-env
       COMMITLAYER_DEMO_WORKSPACE: compose-phase7-demo

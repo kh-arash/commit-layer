@@ -209,7 +209,7 @@ These limitations belong in the product UI, receipt coverage statement, and publ
 
 ## 12. Phase 8 release control status
 
-The self-hosted 0.8 topology implements strict OIDC claim validation, route RBAC, forced RLS,
+The self-hosted 0.9 topology implements strict OIDC claim validation, route RBAC, forced RLS,
 separate non-superuser/non-`BYPASSRLS` runtime and migration logins, transaction-local tenant
 context, workspace quotas, allowlisted secret references, callback workspace binding, and
 workspace-scoped audit export. CI blocks high/critical dependency, filesystem, container,
@@ -220,3 +220,10 @@ Connector code remains privileged reviewed deploy-time code. Arbitrary uploaded 
 unsupported, not weakly sandboxed. Receipt signing remains deferred for the evidence-backed
 reasons in `docs/security/RECEIPT_SIGNING_DECISION.md`. The focused accepted-risk register is
 `docs/security/PHASE8_THREAT_REVIEW.md`.
+## 13. Stabilized authentication and callback configuration
+
+Runtime authentication has an explicit environment gate. `development_headers` is valid only when `COMMITLAYER_ENVIRONMENT=development`; selecting it in production is a fatal configuration error. Production OIDC startup also fails closed unless a validator has complete issuer, audience, and JWKS configuration. Identity middleware removes proposal-supplied identity headers before establishing trusted actor, workspace, and role context.
+
+Callback HMAC credentials are resolved with a `CallbackSecretScope` containing workspace, connector, and purpose. Signatures continue to bind timestamp, workspace, and raw body, use a five-minute freshness window and constant-time comparison, and are authenticated before JSON parsing. Provider event IDs remain workspace-scoped and idempotent. The Property Operations environment adapter supports per-workspace secret references; a global production callback secret is accepted only when exactly one workspace is configured.
+
+These controls narrow configuration and credential blast radius but do not turn environment variables into a secrets platform, prove callback payload truth, or sandbox connector code. Production deployments should use the existing allowlisted secret-reference mechanism and maintain connector-specific credential rotation and audit procedures.

@@ -1,5 +1,11 @@
-"""Phase 3 durable REST API."""
+"""Generic CommitLayer control API factory."""
 
-from .app import app, create_app
+from .app import create_app
+from .dependencies import ApiDependencies, PreflightUnavailable, VerificationDefinition
 
-__all__ = ["app", "create_app"]
+__all__ = [
+    "ApiDependencies",
+    "PreflightUnavailable",
+    "VerificationDefinition",
+    "create_app",
+]

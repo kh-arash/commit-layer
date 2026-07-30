@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "commit-layer"
-version = "0.8.0"
+version = "0.9.0"
 description = "Reviewable, reliable, and verifiable transactions for agent-initiated actions"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "CommitLayer contributors" }]
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "alembic>=1.18.5",
     "fastapi>=0.140.9",
@@ -20,9 +20,6 @@ dependencies = [
     "uvicorn>=0.51.0",
 ]
 
-[project.scripts]
-commitlayer-api = "apps.api.__main__:main"
-commitlayer-worker = "apps.worker.__main__:main"
 [project.optional-dependencies]
 langgraph = ["langgraph>=1.2.9,<2"]
 
@@ -34,11 +31,11 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["packages", "apps", "demo"]
+packages = ["src/commitlayer", "packages"]
 
 [tool.pytest.ini_options]
 addopts = "-q -p no:cacheprovider"
-pythonpath = ["."]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 
 [tool.ruff]
@@ -50,7 +47,8 @@ extend-exclude = ["docs", "PLAN.md"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
+mypy_path = "src"
 python_version = "3.12"
 strict = true
-files = ["packages", "apps", "demo", "scripts", "tests", "examples"]
+files = ["src", "packages", "apps", "demo", "scripts", "tests", "examples"]
 explicit_package_bases = true

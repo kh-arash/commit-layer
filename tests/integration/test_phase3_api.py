@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
-from apps.api import create_app
+from apps.property_operations_api import create_property_operations_app
 from demo.property_operations.domain.plans import build_phase2_safe_plan_json
 from demo.property_operations.network_adapter import PropertyNetworkAdapter
 from demo.property_operations.seed import reset_provider
@@ -20,10 +20,22 @@ _HEADERS = {
 }
 
 
+def test_property_callback_operation_id_remains_stable(
+    phase3_repository: DurableExecutionRepository,
+) -> None:
+    schema = create_property_operations_app(
+        phase3_repository, provider_url="http://provider.invalid"
+    ).openapi()
+    operation = schema["paths"]["/v1/connectors/property_demo/callbacks/effects"]["post"]
+    assert operation["operationId"] == "receivePropertyEffectCallback"
+
+
 def test_api_preflight_fails_closed_when_provider_observation_is_unavailable(
     phase3_repository: DurableExecutionRepository,
 ) -> None:
-    client = TestClient(create_app(phase3_repository, provider_url="http://127.0.0.1:1"))
+    client = TestClient(
+        create_property_operations_app(phase3_repository, provider_url="http://127.0.0.1:1")
+    )
     response = client.post(
         "/v1/transactions",
         headers={**_HEADERS, "Idempotency-Key": "unavailable-provider-request"},
@@ -43,7 +55,9 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
     property_provider_url: str,
 ) -> None:
     reset_provider(property_provider_url)
-    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
+    client = TestClient(
+        create_property_operations_app(phase3_repository, provider_url=property_provider_url)
+    )
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
     created = client.post(
         "/v1/transactions",
@@ -131,9 +145,26 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
         headers={**callback_headers, "X-Workspace-ID": "other-workspace"},
         content=raw,
     )
+    malformed_raw = b"{"
+    malformed_signature = hmac.new(
+        b"phase3-development-secret",
+        timestamp.encode() + b"." + b"api-workspace" + b"." + malformed_raw,
+        hashlib.sha256,
+    ).hexdigest()
+    malformed = client.post(
+        "/v1/connectors/property_demo/callbacks/effects",
+        headers={
+            **callback_headers,
+            "X-Provider-Event-ID": "provider-event-malformed",
+            "X-Callback-Signature": malformed_signature,
+        },
+        content=malformed_raw,
+    )
     assert invalid_signature.status_code == 401
     assert stale.status_code == 401
     assert workspace_replay.status_code == 401
+    assert malformed.status_code == 400
+    assert malformed.json()["detail"] == "callback body must be valid JSON"
 
     first = client.post(
         "/v1/connectors/property_demo/callbacks/effects",
@@ -160,7 +191,9 @@ def test_api_persists_separate_exact_digest_approval(
     property_provider_url: str,
 ) -> None:
     reset_provider(property_provider_url)
-    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
+    client = TestClient(
+        create_property_operations_app(phase3_repository, provider_url=property_provider_url)
+    )
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=525))
     created = client.post(
         "/v1/transactions",
@@ -206,7 +239,9 @@ def test_api_preflight_observes_non_reset_provider_state_between_transactions(
     property_provider_url: str,
 ) -> None:
     reset_provider(property_provider_url)
-    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
+    client = TestClient(
+        create_property_operations_app(phase3_repository, provider_url=property_provider_url)
+    )
     plan = __import__("json").loads(build_phase2_safe_plan_json(estimated_cost=300))
     first = client.post(
         "/v1/transactions",

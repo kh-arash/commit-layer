@@ -7,8 +7,9 @@ from typing import Any, cast
 import httpx
 import pytest
 
-from apps.api import create_app
-from packages.connector_sdk import (
+from apps.api import ApiDependencies, create_app
+from commitlayer import CommitLayerClient
+from commitlayer.connectors import (
     ActionManifest,
     ConnectorManifest,
     ConnectorRegistry,
@@ -17,10 +18,8 @@ from packages.connector_sdk import (
     RegistrationError,
     assert_manifest_contract,
 )
+from commitlayer.core import Action
 from packages.connector_sdk.registry import _validate_input
-from packages.core import Action
-from packages.persistence_postgres import DurableExecutionRepository
-from packages.sdk_python import CommitLayerClient
 
 
 class _TicketHandler:
@@ -120,8 +119,7 @@ def test_input_validation_checks_required_fields_from_a_raw_list_schema() -> Non
 
 
 def test_openapi_operation_ids_and_resource_paths_are_stable() -> None:
-    repository = cast(DurableExecutionRepository, object())
-    schema = create_app(repository, provider_url="http://provider.invalid").openapi()
+    schema = create_app(ApiDependencies(object(), RuntimeError)).openapi()
     expected = {
         ("/health", "get"): "health",
         ("/v1/whoami", "get"): "getAuthenticatedIdentity",
@@ -135,11 +133,8 @@ def test_openapi_operation_ids_and_resource_paths_are_stable() -> None:
         ("/v1/transactions/{transaction_id}/compensations", "post"): ("compensateTransaction"),
         ("/v1/transactions/{transaction_id}/verifications", "post"): "verifyTransaction",
         ("/v1/transactions/{transaction_id}/receipt", "get"): "getTransactionReceipt",
-        ("/v1/connectors/property_demo/callbacks/effects", "post"): (
-            "receivePropertyEffectCallback"
-        ),
     }
-    assert schema["info"]["version"] == "0.8.0"
+    assert schema["info"]["version"] == "0.9.0"
     for (path, method), operation_id in expected.items():
         assert schema["paths"][path][method]["operationId"] == operation_id
 
@@ -216,3 +211,11 @@ def test_python_client_uses_oidc_without_development_identity_headers() -> None:
     assert requests[0].headers["Authorization"] == "Bearer signed-oidc-token"
     assert "X-Workspace-ID" not in requests[0].headers
     assert "X-Actor-ID" not in requests[0].headers
+
+
+def test_legacy_public_imports_remain_compatible_during_deprecation_window() -> None:
+    from packages.connector_sdk import ConnectorManifest as LegacyConnectorManifest
+    from packages.sdk_python import CommitLayerClient as LegacyCommitLayerClient
+
+    assert LegacyCommitLayerClient is CommitLayerClient
+    assert LegacyConnectorManifest is ConnectorManifest

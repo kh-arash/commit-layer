@@ -7,7 +7,7 @@ import json
 
 import httpx
 
-from packages.sdk_python import CommitLayerClient
+from commitlayer import CommitLayerClient
 
 
 async def run() -> dict[str, object]:

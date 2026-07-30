@@ -3,16 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from demo.it_operations.connector import (
-    VERIFIER_NAME,
-    VERIFIER_VERSION,
-    ItOperationsState,
-    build_it_connector,
-)
-from demo.it_operations.plans import build_rotation_plan_json
-from demo.it_operations.preflight import it_rotation_intent
-from packages.application import deserialize_plan
-from packages.connector_sdk import (
+from commitlayer.connectors import (
     LeasedCompensation,
     VerificationRequest,
     assert_action_idempotency,
@@ -22,7 +13,16 @@ from packages.connector_sdk import (
     assert_preflight_determinism,
     assert_verifier,
 )
-from packages.core import ExternalEffect
+from commitlayer.core import ExternalEffect
+from demo.it_operations.connector import (
+    VERIFIER_NAME,
+    VERIFIER_VERSION,
+    ItOperationsState,
+    build_it_connector,
+)
+from demo.it_operations.plans import build_rotation_plan_json
+from demo.it_operations.preflight import it_rotation_intent
+from packages.application import deserialize_plan
 
 NOW = datetime(2026, 7, 29, 9, 0, tzinfo=UTC)
 

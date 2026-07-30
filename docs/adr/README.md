@@ -19,3 +19,4 @@ These records accept the decisions preserved by the approved implementation plan
 | [ADR-013](013-vertical-first.md) | Vertical walking skeleton first |
 | [ADR-014](014-minimal-intent.md) | Minimal Intent Contract |
 | [ADR-015](015-second-vertical.md) | Second vertical proves generality |
+| [ADR-016](016-generic-api-composition-and-public-namespace.md) | Generic API composition and public namespace |

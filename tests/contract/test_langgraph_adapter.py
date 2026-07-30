@@ -5,12 +5,12 @@ import asyncio
 import httpx
 import pytest
 
-from packages.adapter_langgraph import (
+from commitlayer import CommitLayerClient
+from commitlayer.langgraph import (
     LangGraphProtectedSubplan,
     ProtectedSubplanError,
     ProtectedSubplanSpec,
 )
-from packages.sdk_python import CommitLayerClient
 
 
 def test_langgraph_restart_resume_is_digest_bound_and_commit_idempotent() -> None:

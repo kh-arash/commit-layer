@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+from commitlayer.connectors import assert_manifest_contract
 from demo.it_operations.connector import ItOperationsState, build_it_connector
 from demo.it_operations.plans import build_revoke_plan_json, build_rotation_plan_json
 from demo.it_operations.preflight import run_it_preflight
 from demo.property_operations.connector import build_property_connector
-from packages.connector_sdk import assert_manifest_contract
 
 
 def test_both_verticals_register_against_the_same_unchanged_contract() -> None:

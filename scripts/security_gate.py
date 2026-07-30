@@ -25,6 +25,14 @@ def main() -> None:
         "packages/auth_oidc/validator.py",
         ("verify_signature", "verify_exp", "verify_iss", "verify_aud"),
     )
+    _require(
+        "packages/auth_oidc/configuration.py",
+        ("allowed only in development", "OIDC mode requires complete"),
+    )
+    _require(
+        "packages/secrets/callbacks.py",
+        ("CallbackSecretScope", "hmac.compare_digest", "stale callback"),
+    )
     private_key_markers = (
         "BEGIN RSA " + "PRIVATE KEY",
         "BEGIN OPENSSH " + "PRIVATE KEY",

@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 6 approved; Phase 7 implemented — automated cross-vertical review passed, awaiting user approval; Phase 8+ not authorized**
+Status: **Phases 1–8 approved; 0.9 release-readiness stabilization implemented; Phase 9 not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -1106,9 +1106,11 @@ tests/contract/cross_vertical/
 
 ## Phase 8 — Security hardening and open-source release
 
-Status: [~] approved on 2026-07-30; implementation complete and awaiting reviewer approval
+Status: [x] approved on 2026-07-30; 0.9 release-readiness stabilization implemented
 
 ### Progress (2026-07-30)
+
+- Stabilized the approved Phase 8 release without expanding Phase 9: generic injected API composition, explicit Property Operations bootstrap, `commitlayer.*` public namespace with temporary legacy re-exports, CPython 3.12–3.13 support, fail-closed runtime auth configuration, workspace/connector/purpose callback credentials, multi-stage containers, expanded CI, and repository/wheel hygiene gates.
 
 - Implemented strict RS256 OIDC validation, trusted claim-to-context mapping, viewer/operator/approver/auditor RBAC, OIDC-capable Python SDK authentication, minimal `whoami`, and workspace-scoped audit export.
 - Added transaction-local PostgreSQL workspace context, forced RLS across every tenant table, separate non-superuser/non-`BYPASSRLS` runtime and migration roles, callback workspace binding, request/action/open-transaction quotas, and negative isolation tests.
@@ -1117,7 +1119,7 @@ Status: [~] approved on 2026-07-30; implementation complete and awaiting reviewe
 - Recorded the ADR-012 decision to defer Ed25519 and offline receipt verification: no customer, compliance, external-verifier, or privileged-database threat trigger has been validated. Audit export and receipts remain explicitly hash-linked and unsigned.
 - Connector isolation remains an honest boundary: only reviewed bundled deploy-time connectors are supported in-process. Arbitrary customer-uploaded connector/policy code and a claimed sandbox remain unsupported.
 - Reviewer remediation replaced the nonexistent `FAILED` open-quota exemption with terminal `BLOCKED`; a PostgreSQL regression proves blocked transactions do not consume quota while ready transactions still do.
-- Final local validation passed: lock, Ruff, formatting, strict Mypy over 152 source files, architecture/security gates, 79 host tests with 33 expected environment skips, 112 PostgreSQL/provider tests, Phase 1/2/3/4/6/7 demos/examples, OIDC/RBAC/RLS/quota/secret/OPA/callback/export checks, clean Alembic upgrade with zero drift, clean self-host install, runtime-role/missing-context proof, backup/restore/upgrade rehearsal, dependency audit with no known vulnerability, final SBOM/release build, isolated artifact import, and byte-identical wheel rebuild (`sha256:aebf84b7278ac563b4262a0085863e46c3425e31b27b63692e9f02d81d290232`).
+- Final 0.9 local validation passed: lock, Ruff, formatting, strict Mypy over 183 source files, architecture/security/hygiene gates, 94 host tests with 34 expected environment skips, 127 container-backed tests with one intentional no-Git-checkout skip, 25 host PostgreSQL integration/migration/security tests, Alembic zero drift, Phase 1/2/3/4/6/7 demos/examples, dependency audit with no known vulnerability, SBOM, isolated artifact imports, minimal runtime image inspection, and clean self-hosted backup/restore/upgrade rehearsal. The wheel rebuild is byte-identical at `sha256:267312fb20d33f85d2cdec586d045b16c93a9922939f264ebbd152f341fcf194`.
 - CI-hosted CodeQL, Gitleaks, and container scan execution plus independent maintainer/security/product approval remain release-candidate gates; their workflows are implemented but this local session does not self-certify external CI or human review.
 
 ### Goal

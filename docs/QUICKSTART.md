@@ -1,19 +1,19 @@
 # CommitLayer Python quick start
 
-## Install the public packages
+## Install the public library
 
-CommitLayer is still pre-1.0. From this repository, validate an isolated installation with:
+CommitLayer 0.9 supports CPython 3.12 and 3.13. From this repository, validate an isolated installation with:
 
 ```powershell
-uv run --isolated --with . python -c "from packages.sdk_python import CommitLayerClient; from packages.connector_sdk import ConnectorManifest; print('public packages import')"
+uv run --isolated --with . python -c "from commitlayer import CommitLayerClient; from commitlayer.connectors import ConnectorManifest; print('public imports available')"
 ```
 
-Install the optional LangGraph integration with the `langgraph` extra.
+The library wheel contains the `commitlayer` namespace and temporary `packages.*` compatibility modules. Service applications, demos, tests, and generated artifacts are not part of the wheel. Install the optional LangGraph integration with the `langgraph` extra.
 
 ## Submit and commit
 
 ```python
-from packages.sdk_python import CommitLayerClient
+from commitlayer import CommitLayerClient
 
 async with CommitLayerClient(
     "http://127.0.0.1:8008",
@@ -41,6 +41,16 @@ uv run --extra langgraph python -m examples.langgraph
 ```
 
 The example uses an in-memory checkpointer only to remain self-contained. Production restart guarantees require a durable LangGraph checkpointer. CommitLayer—not LangGraph—owns protected provider execution, effect reconciliation, compensation, verification, and receipts.
+
+## Run the repository services
+
+The generic factory is `apps.api.create_app`; it has no Property Operations or database-construction side effects. The runnable demo service uses the explicit Property Operations composition root:
+
+```powershell
+uv run uvicorn apps.property_operations_api.bootstrap:app --host 127.0.0.1 --port 8008
+```
+
+The development-header identity adapter is accepted only when `COMMITLAYER_ENVIRONMENT=development`. Production and self-hosted deployments must use OIDC and fail startup when issuer, audience, or JWKS configuration is missing.
 
 ## More examples
 

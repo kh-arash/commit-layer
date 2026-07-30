@@ -1,29 +1,69 @@
 # Python environments and generated files
 .venv/
 venv/
+env/
+ENV/
 __pycache__/
 *.py[cod]
 *.egg-info/
+.eggs/
+pip-wheel-metadata/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.pyright/
+.pyright_cache/
+.hypothesis/
+.tox/
+.nox/
+.cache/
 .coverage
 .coverage.*
-.uv-cache/
+coverage.xml
+coverage.json
+pytest.xml
+junit.xml
+test-results/
 htmlcov/
+site/
+.uv-cache/
+.uv-tools/
 
 # Local configuration and secrets
 .env
 .env.*
 !.env.example
 
-# Build artifacts
+# Build and generated artifacts
 build/
 dist/
 artifacts/
+*.whl
+*.tar.gz
 
-# IDE and operating-system files
+# Runtime state, databases, logs, and temporary files
+*.db
+*.sqlite
+*.sqlite3
+*.pid
+*.log
+logs/
+tmp/
+temp/
+*.dump
+*.sql.gz
+*.backup
+
+# IDE, editor, and operating-system files
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 .DS_Store
+Desktop.ini
 Thumbs.db
+
+# Local Compose overrides
+docker-compose.override.yml
+compose.override.yaml

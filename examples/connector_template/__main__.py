@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from packages.connector_sdk import (
+from commitlayer.connectors import (
     ActionManifest,
     ConnectorManifest,
     ConnectorRegistry,
@@ -18,7 +18,7 @@ from packages.connector_sdk import (
     assert_manifest_contract,
     assert_verifier,
 )
-from packages.core import Action
+from commitlayer.core import Action
 
 _TICKETS: dict[str, dict[str, object]] = {}
 _KEYS: dict[str, str] = {}

@@ -12,13 +12,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
-from packages.adapter_langgraph import (
+from commitlayer import CommitLayerClient
+from commitlayer.langgraph import (
     LangGraphProtectedSubplan,
     ProtectedSubplanCheckpoint,
     ProtectedSubplanSpec,
     ResumeDecision,
 )
-from packages.sdk_python import CommitLayerClient
 
 
 class GraphState(TypedDict, total=False):

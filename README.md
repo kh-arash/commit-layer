@@ -8,9 +8,20 @@ The Phase 4 receipt is unsigned. It does not resist an administrator who can rep
 
 ## Prerequisites
 
-- Python 3.12+
+- CPython 3.12 or 3.13 (`>=3.12,<3.14`)
 - `uv`
 - Docker Engine with Compose
+
+## Library and service composition
+
+Use the stable public library namespace:
+
+```python
+from commitlayer import CommitLayerClient
+from commitlayer.connectors import ConnectorManifest
+```
+
+The 0.9 wheel contains `commitlayer` plus temporary `packages.*` compatibility re-exports. Apps, demos, tests, and generated artifacts remain outside the library distribution. `apps.api.create_app` is the generic, injected control-API factory. The runnable reference ASGI service is assembled explicitly at `apps.property_operations_api.bootstrap:app`; this keeps Property Operations out of generic modules while preserving the existing `/v1` behavior.
 
 ## Run
 
@@ -61,9 +72,11 @@ Start the API, worker, PostgreSQL, and Property Operations provider:
 
 ```powershell
 docker compose -f deploy/compose/compose.yaml up -d --build --wait api worker
+docker compose -f deploy/compose/compose.yaml stop api worker
 ```
 
 The API is exposed at `http://127.0.0.1:8008`; the demo provider is exposed at `http://127.0.0.1:8011`.
+Development identity headers require explicit `COMMITLAYER_ENVIRONMENT=development`; production and self-hosted startup reject that mode and require complete OIDC configuration. Callback credentials are resolved by workspace, connector, and purpose.
 For the hardened self-hosted topology, copy `deploy/self-hosted/.env.example` to an ignored
 `.env`, replace every placeholder, configure OIDC claims, and follow
 `docs/operations/SELF_HOSTED.md`. Production forces OIDC and uses separate migration and
@@ -77,18 +90,20 @@ Run all commands from the repository root:
 uv lock --check
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy packages apps demo scripts tests examples
+uv run mypy src packages apps demo scripts tests examples
 uv run pytest
 uv run python scripts/check_architecture.py
 uv run python scripts/security_gate.py
+uv run python scripts/validate_repository_hygiene.py
 uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file artifacts/requirements-audit.txt
 uvx pip-audit -r artifacts/requirements-audit.txt
 uv run python scripts/generate_sbom.py --output artifacts/commit-layer.cdx.json
 uv run python scripts/verify_reproducible_build.py
 uv build
+uv run python scripts/validate_wheel_contents.py dist/commit_layer-0.9.0-py3-none-any.whl
 uv run python -m apps.demo_cli
 uv run python -m apps.read_only_transaction_view
-uv run --isolated --with . python -c "from packages.sdk_python import CommitLayerClient; from packages.connector_sdk import ConnectorManifest; print('public packages import')"
+uv run --isolated --with . python -c "from commitlayer import CommitLayerClient; from commitlayer.connectors import ConnectorManifest; print('public imports available')"
 uv run python -m examples.python_direct
 uv run python -m examples.connector_template
 uv run --extra langgraph python -m examples.langgraph
@@ -102,6 +117,8 @@ docker compose -f deploy/compose/compose.yaml run --rm phase4-demo
 docker compose -f deploy/compose/compose.yaml run --rm phase6-demo
 docker compose -f deploy/compose/compose.yaml run --rm phase7-demo
 docker compose -f deploy/compose/compose.yaml up -d --wait postgres property-demo
+uv run alembic upgrade head
+# Run database-backed tests here when validating them directly; their fixtures tear down the schema.
 uv run alembic upgrade head
 uv run alembic check
 docker compose --env-file deploy/self-hosted/.env.example -f deploy/self-hosted/compose.yaml down --volumes

@@ -6,13 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from demo.property_operations.connector import build_property_connector
-from demo.property_operations.domain.phase3_plans import build_phase3_plan_json
-from demo.property_operations.domain.phase4_plans import build_phase4_plan_json
-from demo.property_operations.scenario.phase2_demo import phase2_intent
-from demo.property_operations.seed import reset_provider
-from packages.application import deserialize_plan
-from packages.connector_sdk import (
+from commitlayer.connectors import (
     LeasedCompensation,
     VerificationRequest,
     assert_action_idempotency,
@@ -22,7 +16,13 @@ from packages.connector_sdk import (
     assert_preflight_determinism,
     assert_verifier,
 )
-from packages.core import ExternalEffect
+from commitlayer.core import ExternalEffect
+from demo.property_operations.connector import build_property_connector
+from demo.property_operations.domain.phase3_plans import build_phase3_plan_json
+from demo.property_operations.domain.phase4_plans import build_phase4_plan_json
+from demo.property_operations.scenario.phase2_demo import phase2_intent
+from demo.property_operations.seed import reset_provider
+from packages.application import deserialize_plan
 from packages.core.canonical import to_primitive
 
 NOW = datetime(2026, 7, 29, 9, 0, tzinfo=UTC)

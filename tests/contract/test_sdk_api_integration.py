@@ -5,11 +5,11 @@ import json
 
 import httpx
 
-from apps.api import create_app
+from apps.property_operations_api import create_property_operations_app
+from commitlayer import CommitLayerClient
 from demo.property_operations.domain.plans import build_phase2_safe_plan_json
 from demo.property_operations.seed import reset_provider
 from packages.persistence_postgres import DurableExecutionRepository
-from packages.sdk_python import CommitLayerClient
 
 
 def test_python_sdk_drives_exact_digest_approval_and_commit(
@@ -17,7 +17,7 @@ def test_python_sdk_drives_exact_digest_approval_and_commit(
     property_provider_url: str,
 ) -> None:
     reset_provider(property_provider_url)
-    app = create_app(phase3_repository, provider_url=property_provider_url)
+    app = create_property_operations_app(phase3_repository, provider_url=property_provider_url)
 
     async def exercise() -> None:
         async with (

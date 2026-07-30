@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from apps.api import create_app
+from apps.property_operations_api import create_property_operations_app
 from demo.property_operations.scenario.phase4_demo import (
     drive_execution,
     prepare_phase4_transaction,
@@ -35,7 +35,9 @@ def test_phase4_api_triggers_verification_and_reads_unsigned_receipt(
         transaction_id=transaction,
         now=NOW,
     )
-    client = TestClient(create_app(phase3_repository, provider_url=property_provider_url))
+    client = TestClient(
+        create_property_operations_app(phase3_repository, provider_url=property_provider_url)
+    )
     response = client.post(
         f"/v1/transactions/{transaction}/verifications",
         headers={

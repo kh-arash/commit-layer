@@ -1,10 +1,11 @@
-from __future__ import annotations
-
-import uvicorn
+"""The generic factory has no implicit vertical production composition."""
 
 
 def main() -> None:
-    uvicorn.run("apps.api.app:app", host="0.0.0.0", port=8000)
+    raise SystemExit(
+        "Choose an explicit composition root; the repository demo uses "
+        "python -m apps.property_operations_api"
+    )
 
 
 if __name__ == "__main__":
