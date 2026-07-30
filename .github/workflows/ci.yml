@@ -17,7 +17,7 @@ jobs:
       matrix:
         python-version: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
         with:
           enable-cache: true
@@ -51,7 +51,7 @@ jobs:
       COMMITLAYER_DATABASE_URL: postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:5432/commitlayer
       COMMITLAYER_TEST_DATABASE_URL: postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:5432/commitlayer
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
         with:
           enable-cache: true
@@ -66,7 +66,7 @@ jobs:
   docker-validation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose -f deploy/compose/compose.yaml config
       - run: docker compose --env-file deploy/self-hosted/.env.example -f deploy/self-hosted/compose.yaml config
       - run: docker compose -f deploy/compose/compose.yaml build
@@ -79,7 +79,7 @@ jobs:
   dependency-and-secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
