@@ -1,6 +1,6 @@
 # CommitLayer implementation plan
 
-Status: **Phase 6 implemented — awaiting design-partner review; Phase 7+ not authorized**
+Status: **Phase 6 approved; Phase 7 implemented — automated cross-vertical review passed, awaiting user approval; Phase 8+ not authorized**
 
 Product decision: **CONDITIONAL GO**
 
@@ -870,7 +870,7 @@ tests/{contract,conformance,architecture}/
 
 ## Phase 6 — Complete Property Operations reference demo
 
-Status: [~] implemented — awaiting design-partner review
+Status: [x] approved on 2026-07-29; external design-partner evidence remains open
 
 ### Goal
 
@@ -985,13 +985,13 @@ docs/demo/
 - Fault configuration is trusted demo control state, not agent-supplied plan input. The provider refuses missing or incorrect demo/control/connector credentials.
 - No generic property rules, property tables in CommitLayer persistence, real SaaS/payment integration, production communication, signing, asynchronous scheduler, broker, workflow engine, frontend framework, hosted infrastructure, or Phase 7 vertical was added.
 
-**Phase decision:** implementation acceptance criteria are met; the external design-partner definition of done remains open. Stop for explicit Phase 6 review and approval before any Phase 7 work.
+**Phase decision:** approved by explicit user direction on 2026-07-29. The external two-design-partner comprehension evidence remains open and is not rewritten as complete.
 
 ---
 
 ## Phase 7 — Second-vertical proof of generality
 
-Status: [ ] not approved
+Status: [~] implemented — automated cross-vertical review passed; awaiting user approval
 
 ### Goal
 
@@ -1069,6 +1069,38 @@ tests/contract/cross_vertical/
 ### Dependencies
 
 - Phase 5 extraction and Phase 6 reference benchmark.
+
+#### Implementation progress (2026-07-29)
+
+- IT-01 complete: added a bounded `demo/it_operations` provider state, four action manifests, independent verifier, safe compensation boundary, deterministic policy, and read-only scenario runner using the Phase 5 public contracts.
+- IT-02 complete: safe rotation is split into rotation/health-verification and separately preflighted revocation transactions. Policy and provider preconditions independently prevent early revocation.
+- IT-03 complete: all five required unsafe seeds are covered. Duplicate restart creates a visible revision; health failure prevents revoke; unknown deployment blocks the dependent restart.
+- IT-04 complete: cross-vertical conformance proves both manifests register against unchanged public contracts, and the architecture guard rejects imports between the two demo verticals.
+- IT-05 complete: the report and `docs/demo/PHASE7_GENERALITY.md` record zero generic contract/schema/endpoint changes, technical authoring friction, constrained claims, and evidence limitations.
+
+#### Acceptance results
+
+- Public-contract reuse: met; IT Operations imports no Property Operations code and generic packages import neither vertical.
+- Revocation safety: met in deterministic policy, provider preconditions, end-to-end state, and event-order assertions. The old version is never revoked before persisted health verification.
+- Compatibility: met without a generic change. Property Operations remains the regression back-test in the complete suite.
+- Generality claim: constrained to patterns demonstrated by two synthetic verticals; no universal platform or production-secret claim is made.
+- External architecture/design-partner review: open; automated architecture and cross-vertical contract review pass, but external comprehension cannot be self-certified.
+
+#### Validation results
+
+- Focused Ruff and strict Mypy checks passed for the new vertical, CLI, architecture rule, and tests.
+- Nine focused connector-conformance, cross-vertical, and architecture tests passed.
+- The PostgreSQL-backed Phase 7 end-to-end test passed all six scenario outcomes, receipt validation, and the zero-contract-change ledger.
+- Full README validation passed: dependency lock, Ruff over 138 files, strict Mypy over 134 source files, 70 host tests with 30 expected environment skips, 100 clean Compose tests, architecture/isolated-import/examples, Phase 1/2/3/4/6/7 demos, clean build, service health, Alembic upgrade, and zero schema drift. The one existing upstream FastAPI/Starlette deprecation warning remains.
+
+#### Boundaries and deviations
+
+- The expected `demo/it-operations` path is represented by importable Python path `demo/it_operations`.
+- IT provider state is in-process deterministic memory; only CommitLayer control state is durable. No real secrets or production systems are used.
+- The read-only IT view is a CLI JSON report with connector labels; no frontend framework was introduced.
+- No generic entity, schema migration, endpoint, Property Operations implementation, signing, scheduler, broker, workflow engine, hosted infrastructure, or Phase 8 work was added.
+
+**Phase decision:** implementation and automated cross-vertical review are complete. Stop for explicit user approval before Phase 8.
 
 ---
 

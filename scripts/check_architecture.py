@@ -8,6 +8,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GENERIC_ROOT = ROOT / "packages"
 VERTICAL_PREFIXES = ("demo", "apps", "property_operations")
+VERTICAL_ROOTS = {
+    ROOT / "demo" / "property_operations": ("demo.it_operations",),
+    ROOT / "demo" / "it_operations": ("demo.property_operations",),
+}
 
 
 def _imports(path: Path) -> list[tuple[int, str]]:
@@ -73,6 +77,12 @@ def violations() -> list[str]:
             if module.startswith(forbidden):
                 relative = path.relative_to(ROOT)
                 found.append(f"{relative}:{line} imports forbidden {module}")
+    for vertical_root, forbidden in VERTICAL_ROOTS.items():
+        for path in vertical_root.rglob("*.py"):
+            for line, module in _imports(path):
+                if module.startswith(forbidden):
+                    relative = path.relative_to(ROOT)
+                    found.append(f"{relative}:{line} imports forbidden {module}")
     return found
 
 

@@ -1,4 +1,4 @@
-name: commitlayer-phase6
+name: commitlayer-phase7
 
 x-app: &app
   build:
@@ -122,5 +122,15 @@ services:
         condition: service_completed_successfully
       property-demo:
         condition: service_healthy
+  phase7-demo:
+    <<: *app
+    command: ["uv", "run", "python", "-m", "apps.it_operations_demo"]
+    environment:
+      <<: *app-env
+      COMMITLAYER_DEMO_WORKSPACE: compose-phase7-demo
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   commitlayer_postgres:
