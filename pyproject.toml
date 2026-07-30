@@ -4,18 +4,25 @@ build-backend = "hatchling.build"
 
 [project]
 name = "commit-layer"
-version = "0.5.0"
-description = "CommitLayer protected transaction SDK and durable control service"
+version = "0.8.0"
+description = "Reviewable, reliable, and verifiable transactions for agent-initiated actions"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "CommitLayer contributors" }]
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.18.5",
     "fastapi>=0.140.9",
     "httpx>=0.28.1",
+    "PyJWT[crypto]>=2.13,<3",
     "psycopg[binary]>=3.3.4",
     "sqlalchemy>=2.0.51",
     "uvicorn>=0.51.0",
 ]
 
+[project.scripts]
+commitlayer-api = "apps.api.__main__:main"
+commitlayer-worker = "apps.worker.__main__:main"
 [project.optional-dependencies]
 langgraph = ["langgraph>=1.2.9,<2"]
 

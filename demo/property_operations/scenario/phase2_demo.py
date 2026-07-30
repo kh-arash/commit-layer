@@ -82,7 +82,7 @@ class PropertyPreflight:
     latency_ms: float
 
 
-def phase2_intent() -> Any:
+def phase2_intent(*, trusted_actor_id: str = "manager-14") -> Any:
     # These constraints make the user-confirmed contract visible. Phase 2 authority
     # enforcement is deliberately sourced from the observed adapter snapshot.
     return create_intent(
@@ -106,7 +106,7 @@ def phase2_intent() -> Any:
                 "one_qualified_vendor_dispatched",
             ],
         },
-        trusted_actor_id="manager-14",
+        trusted_actor_id=trusted_actor_id,
     )
 
 
@@ -121,11 +121,12 @@ def run_property_preflight(
     evaluator: PolicyEvaluator | None = None,
     preflight_hook: PreflightHook | None = None,
     projection_hook: ProjectionHook | None = None,
+    trusted_actor_id: str = "manager-14",
 ) -> PropertyPreflight:
     if evaluator is not None and preflight_hook is not None:
         raise ValueError("provide evaluator or public preflight hook, not both")
     started = perf_counter_ns()
-    intent = phase2_intent()
+    intent = phase2_intent(trusted_actor_id=trusted_actor_id)
     original_plan = deserialize_plan(serialized_plan, transaction_id=transaction_id)
     transaction = Transaction(transaction_id, intent, original_plan, "DRAFT")
     timeline: tuple[AuditEvent, ...] = ()

@@ -691,3 +691,17 @@ Rules:
 - migrations live with the API/persistence boundary and include forward and recovery notes; production downgrades are not assumed safe.
 
 An eventual `AGENTS.md` should encode these rules, validation commands, migration safety, secret/logging constraints, test requirements, and the prohibition on property-domain leakage. It is not created because it is outside the permitted planning files.
+
+## Phase 8 self-hosted security boundary
+
+OIDC middleware turns validated identity-provider claims into trusted actor/workspace/role
+context and removes proposal-supplied identity headers. Application context flows into a custom
+SQLAlchemy session, which installs the workspace with transaction-local `set_config`. Forced
+RLS is defense in depth across every workspace table; the runtime login cannot bypass it.
+Migration/admin authority remains separate.
+
+`packages/auth_oidc`, `packages/secrets`, and `packages/policy_opa` are narrow infrastructure
+adapters. Authoritative business invariants remain deterministic Python policies; the OPA proof
+uses the AuthZEN request shape and fails closed. Bundled connectors remain trusted in-process
+code. Untrusted connector execution, Kubernetes, brokers, hosted control planes, and receipt
+signing are outside the 0.8 boundary.

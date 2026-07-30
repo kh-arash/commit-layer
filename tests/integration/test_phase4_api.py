@@ -48,7 +48,7 @@ def test_phase4_api_triggers_verification_and_reads_unsigned_receipt(
     )
     receipt = client.get(
         f"/v1/transactions/{transaction}/receipt",
-        headers={"X-Workspace-ID": workspace},
+        headers={"X-Workspace-ID": workspace, "X-Actor-ID": "manager-14"},
     )
 
     assert response.status_code == 200

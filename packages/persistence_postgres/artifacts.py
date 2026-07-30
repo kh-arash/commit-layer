@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from packages.core import Approval, AuditEvent, ChangeSet, StateSnapshot, Transaction
 from packages.core.canonical import digest, to_primitive
@@ -28,6 +28,7 @@ from .models import (
     PlanRevisionRow,
     StateSnapshotRow,
     TransactionRow,
+    WorkspaceQuotaRow,
 )
 
 
@@ -59,6 +60,32 @@ class ArtifactStore(RepositoryBase):
                 return False
             self._ensure_workspace(session, workspace_id, now)
             session.flush()
+            quota = session.get(WorkspaceQuotaRow, workspace_id)
+            if quota is None:
+                quota = WorkspaceQuotaRow(
+                    workspace_id=workspace_id,
+                    max_actions_per_plan=100,
+                    max_open_transactions=1000,
+                    max_request_bytes=1_048_576,
+                    updated_at=now,
+                )
+                session.add(quota)
+                session.flush()
+            action_count = len(transaction.current_plan.actions)
+            if action_count > quota.max_actions_per_plan:
+                raise PersistenceConflict(
+                    f"plan action quota exceeded: {action_count}/{quota.max_actions_per_plan}"
+                )
+            open_count = session.scalar(
+                select(func.count(TransactionRow.id)).where(
+                    TransactionRow.workspace_id == workspace_id,
+                    TransactionRow.state.not_in(
+                        ("VERIFIED", "COMPENSATED", "BLOCKED", "MANUAL_REVIEW")
+                    ),
+                )
+            )
+            if (open_count or 0) >= quota.max_open_transactions:
+                raise PersistenceConflict("workspace open transaction quota exceeded")
             actor_id = f"{workspace_id}:actor:{transaction.intent.actor_id}"
             if session.get(ActorRow, actor_id) is None:
                 session.add(

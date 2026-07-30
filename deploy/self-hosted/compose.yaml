@@ -1,0 +1,95 @@
+name: commitlayer-self-hosted
+
+x-image: &image
+  build:
+    context: ../..
+    dockerfile: deploy/compose/Dockerfile
+  image: commitlayer:0.8.0
+
+x-runtime-env: &runtime-env
+  COMMITLAYER_ENVIRONMENT: production
+  COMMITLAYER_AUTH_MODE: oidc
+  COMMITLAYER_DATABASE_URL: postgresql+psycopg://commitlayer_runtime_user:${POSTGRES_RUNTIME_PASSWORD:?required}@postgres:5432/commitlayer
+  COMMITLAYER_OIDC_ISSUER: ${COMMITLAYER_OIDC_ISSUER:?required}
+  COMMITLAYER_OIDC_AUDIENCE: ${COMMITLAYER_OIDC_AUDIENCE:?required}
+  COMMITLAYER_OIDC_JWKS_URL: ${COMMITLAYER_OIDC_JWKS_URL:?required}
+  COMMITLAYER_WORKSPACE_IDS: ${COMMITLAYER_WORKSPACE_IDS:?required}
+  PROPERTY_PROVIDER_URL: http://property-demo:8011
+  PROPERTY_CALLBACK_SECRET: ${PROPERTY_CALLBACK_SECRET:?required}
+  PROPERTY_CONNECTOR_CREDENTIAL: ${PROPERTY_CONNECTOR_CREDENTIAL:?required}
+  PROPERTY_DEMO_CONTROL_CREDENTIAL: ${PROPERTY_DEMO_CONTROL_CREDENTIAL:?required}
+  PROPERTY_DEMO_DIRECT_CREDENTIAL: ${PROPERTY_DEMO_DIRECT_CREDENTIAL:?required}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: commitlayer
+      POSTGRES_USER: commitlayer_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?required}
+      POSTGRES_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?required}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:?required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commitlayer_bootstrap -d commitlayer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+
+  migrate:
+    <<: *image
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+    environment:
+      COMMITLAYER_DATABASE_URL: postgresql+psycopg://commitlayer_migration:${POSTGRES_MIGRATION_PASSWORD:?required}@postgres:5432/commitlayer
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  property-demo:
+    <<: *image
+    command: ["uv", "run", "uvicorn", "demo.property_operations.network_adapter.provider:app", "--host", "0.0.0.0", "--port", "8011"]
+    environment:
+      <<: *runtime-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    <<: *image
+    command: ["uv", "run", "commitlayer-api"]
+    environment:
+      <<: *runtime-env
+    ports:
+      - "8008:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      property-demo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  worker:
+    <<: *image
+    command: ["uv", "run", "commitlayer-worker"]
+    environment:
+      <<: *runtime-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      property-demo:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

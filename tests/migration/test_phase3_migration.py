@@ -44,4 +44,5 @@ def test_phase3_migration_upgrades_clean_database_and_has_no_drift() -> None:
         "compensations",
         "verifications",
         "receipts",
+        "workspace_quotas",
     } <= tables

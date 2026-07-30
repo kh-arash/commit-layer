@@ -31,3 +31,12 @@ A manifest declaration is a claim, not proof. Conformance tests and independent 
 2. Keep behavior fixtures for both versions during the announced window where safety permits.
 3. Provide an explicit replacement and migration example.
 4. Never silently reinterpret a persisted plan, approval, effect, verification, or receipt.
+## Phase 8 authentication and export additions
+
+Version 0.8 adds `GET /v1/whoami` (`getAuthenticatedIdentity`) and
+`GET /v1/audit-export` (`exportWorkspaceAudit`) without changing existing operation IDs.
+Production accepts OIDC bearer tokens only; `sub`, `workspace_id`, and `roles` become trusted
+server context after signature/issuer/audience/time validation. Development identity headers
+remain a local-only compatibility mode. The Python client accepts either `access_token` or the
+legacy development workspace/actor pair, never both. Audit export is workspace scoped and
+labels receipts as unsigned.

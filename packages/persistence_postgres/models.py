@@ -37,6 +37,21 @@ class WorkspaceRow(Base):
     version: Mapped[int] = mapped_column(BigInteger, default=1)
 
 
+class WorkspaceQuotaRow(Base):
+    __tablename__ = "workspace_quotas"
+    __table_args__ = (
+        CheckConstraint("max_actions_per_plan BETWEEN 1 AND 1000"),
+        CheckConstraint("max_open_transactions BETWEEN 1 AND 100000"),
+        CheckConstraint("max_request_bytes BETWEEN 1024 AND 10485760"),
+    )
+
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    max_actions_per_plan: Mapped[int] = mapped_column(Integer, default=100)
+    max_open_transactions: Mapped[int] = mapped_column(Integer, default=1000)
+    max_request_bytes: Mapped[int] = mapped_column(Integer, default=1_048_576)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ActorRow(Base):
     __tablename__ = "actors"
     __table_args__ = (UniqueConstraint("workspace_id", "issuer", "subject"),)
@@ -397,4 +412,5 @@ __all__ = [
     "TransactionRow",
     "VerificationRow",
     "WorkspaceRow",
+    "WorkspaceQuotaRow",
 ]

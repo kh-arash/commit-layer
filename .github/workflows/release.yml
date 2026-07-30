@@ -1,0 +1,33 @@
+name: Release candidate
+
+on:
+  push:
+    tags: ["v0.*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+      - run: uv sync --frozen
+      - run: uv run python scripts/security_gate.py
+      - run: uv run python scripts/verify_reproducible_build.py
+      - run: uv build
+      - run: uv run python scripts/generate_sbom.py --output dist/commit-layer.cdx.json
+      - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661 # v3
+        with:
+          subject-path: "dist/*"
+      - uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4
+        with:
+          subject-path: "dist/*"
+          sbom-path: dist/commit-layer.cdx.json
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          prerelease: true
+          files: dist/*

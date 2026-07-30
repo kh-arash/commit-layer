@@ -8,6 +8,8 @@ from collections.abc import Iterator
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from .tenant import WorkspaceSession
+
 _DEFAULT_DATABASE_URL = "postgresql+psycopg://commitlayer:commitlayer@127.0.0.1:54329/commitlayer"
 
 
@@ -20,7 +22,7 @@ def build_engine(url: str | None = None) -> Engine:
 
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(engine, expire_on_commit=False)
+    return sessionmaker(engine, expire_on_commit=False, class_=WorkspaceSession)
 
 
 def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:

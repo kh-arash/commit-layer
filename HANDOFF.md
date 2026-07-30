@@ -1,134 +1,155 @@
 # CommitLayer project handoff
 
-Last updated: 2026-07-29
+Last updated: 2026-07-30
 Repository: `C:\Users\khosh\commit-layer2`
 Branch: `master`
-Base commit: `168a4ac feat: implement Phase 6 property operations benchmark`
-Working tree: Phase 7 implementation is uncommitted; automated cross-vertical review passed and user approval is pending.
+Base commit: `9218049 feat: implement Phase 7 IT operations generality proof`
+Working tree: Phase 8 implementation is uncommitted and awaiting reviewer approval.
 
-## 0. Current Phase 7 handoff — read this first
+## 0. Current Phase 8 handoff — read this first
 
-This section supersedes every older status statement retained below for historical context.
+This section supersedes every historical status statement below.
 
-### Project goal and current architecture
+### Project goal and architecture
 
-CommitLayer is a transaction manager for agent-initiated business actions. It makes whole plans reviewable, applies deterministic policy to immutable plan revisions, executes accepted plans durably and idempotently, contains ambiguous or partial external effects, verifies business outcomes independently of execute responses, and emits hash-linked unsigned receipts.
+CommitLayer is a self-hosted transaction manager for agent-initiated business actions. It makes complete plans reviewable before execution, applies deterministic policy to immutable plan revisions, executes accepted plans durably and idempotently, reconciles ambiguous effects before retry, contains partial failures, verifies outcomes independently, and emits hash-linked unsigned receipts.
 
-The code remains a Python modular monolith around PostgreSQL. Generic contracts and behavior live in `packages/core`, `packages/application`, `packages/connector_sdk`, `packages/persistence_postgres`, `packages/sdk_python`, and `packages/adapter_langgraph`. Property Operations remains wholly under `demo/property_operations`. The Phase 7 proof adds a separate bounded `demo/it_operations` vertical with an in-memory fake provider; only CommitLayer control state is durable.
+The product is a Python modular monolith with separate API and polling-worker processes over PostgreSQL 17. Generic types and behavior remain under `packages/core` and `packages/application`; infrastructure adapters live in `packages/persistence_postgres`, `packages/auth_oidc`, `packages/secrets`, `packages/policy_opa`, `packages/connector_sdk`, `packages/sdk_python`, and `packages/adapter_langgraph`. Property and IT concepts remain isolated under their two demo packages.
 
 ```text
-Property Operations provider ---- public connector contracts ----+
-                                                                |
-IT Operations fake provider ---- public connector contracts ----+--> application lifecycle
-                                                                       |
-                                                               PostgreSQL + worker
-                                                                       |
-                                                    compensate / verify / receipt
+OIDC token --> auth/RBAC --> trusted identity/workspace context --> API
+                                      |                         |
+                                      +--> transaction-local DB setting
+                                                                  |
+Python policy / optional OPA proof --> application lifecycle --> PostgreSQL forced RLS
+                                                                  |
+registered trusted connector <------ polling worker <-------------+
+          |
+ provider effect / reconciliation / compensation / verification / unsigned receipt
 ```
 
-The IT workflow is explicitly two stages: create/configure/restart, then independent health verification; only afterward may a newly submitted and preflighted irreversible revoke plan run. The architecture checker forbids either demo vertical from importing the other and continues to forbid generic packages from importing any demo code.
+The hardened self-hosted topology uses distinct bootstrap, migration, and runtime logins. Runtime is neither a superuser nor table owner and has no `BYPASSRLS`; every workspace table enables and forces RLS. Missing tenant context returns no rows. The production Compose file forces OIDC; development headers remain explicitly local-only.
 
-### Governance, decisions, and constraints
+### Decisions and constraints
 
-- Phases 1–6 are approved and committed. Phase 6 was approved by the user on 2026-07-29; its external two-design-partner evidence remains open.
-- Phase 7 was explicitly authorized, is implemented, and has passed the full technical and automated cross-vertical review. It awaits user approval.
-- Phase 8 and later are not authorized. Do not add signing, offline verification, security-release packaging, brokers, Temporal, Redis, Kubernetes, frontend frameworks, or hosted infrastructure.
-- Never silently mutate a submitted plan. Duplicate restart remediation creates `PlanRevision` 2 and a visible `ChangeSet`.
-- Actor/workspace identity comes from trusted application context, never an agent proposal.
-- Ambiguous writes reconcile before retry. Unknown configuration blocks restart and reaches manual review.
-- Compensation is a separate mitigating action and is refused when current service configuration makes disabling the new version unsafe.
-- Verifier evidence comes from an independent provider-state read, not the execution response.
-- Revocation is irreversible/high impact. Both deterministic policy and provider preconditions require config/runtime on the replacement, healthy state, and the matching independent-verification marker.
-- Receipts remain SHA-256 hash-linked and unsigned with the Phase 4 trust limitations.
-- Generality is claimed only for the deterministic DAG, policy, idempotency, reconciliation, compensation-boundary, verification, and receipt patterns demonstrated by two synthetic verticals.
+- Phases 1–7 are approved. Phase 8 was authorized on 2026-07-30, is implemented, and awaits reviewer approval. Phase 9 is not approved.
+- Actor/workspace identity is supplied by trusted application context. OIDC mode strips spoofable identity headers and replaces them with validated `sub`, `workspace_id`, and `roles` claims.
+- OIDC accepts RS256 only and verifies signature, issuer, audience, expiration, issued-at, and not-before. RBAC roles are viewer, operator, approver, auditor, and admin; the Property demo's `property_manager` maps to approver authority.
+- Never mutate a submitted plan. Remediation creates a new immutable `PlanRevision` and visible `ChangeSet`; approvals remain exact-digest bound.
+- Generic packages never import either demo. Property and IT demo packages never import one another.
+- PostgreSQL polling/outbox remains the worker design. Do not add Redis, RabbitMQ, Temporal, Kubernetes, microservices, or hosted infrastructure without a later approved phase and evidence.
+- Authoritative business policy remains deterministic trusted Python. `packages/policy_opa` is a fail-closed AuthZEN-shaped OPA adapter proof, not a new policy language moat.
+- Bundled connectors are reviewed privileged deploy-time code. Customer-uploaded/untrusted connector or policy execution is unsupported; Phase 8 does not claim an in-process sandbox.
+- Production secrets resolve only through allowlisted opaque references. Synthetic defaults exist only when `COMMITLAYER_ENVIRONMENT=development`.
+- Receipts remain canonical SHA-256 hash-linked and unsigned. ADR-012 triggers were not met: there is no validated customer/compliance independent-verifier need or privileged-DB tampering requirement. Do not add Ed25519 piecemeal.
+- No managed control plane, SSO/SCIM catalog, TypeScript/.NET SDK, asynchronous verifier scheduler, frontend administration suite, or customer connector sandbox was added.
 
-### Completed Phase 7 work
+### Completed Phase 8 work
 
-- Added `demo/it_operations` with fake identifier-only state, four action manifests, provider idempotency/reconciliation, a current-state-checked compensator, independent verifier, deterministic policy, plan fixtures, preflight composition, and scenario report.
-- Implemented safe rotation and all required seeds: early revocation, wrong ordering, duplicate restart, deployment-success/health-failure, and partial/unknown deployment.
-- Added `apps/it_operations_demo` and Compose `phase7-demo` for one-command execution.
-- Added IT connector conformance, cross-vertical contract reuse, architecture, and PostgreSQL-backed end-to-end coverage.
-- Extended the architecture guard to reject Property-to-IT and IT-to-Property imports.
-- Added `docs/demo/PHASE7_GENERALITY.md` with the claim boundary, safety design, seed results, contract-change ledger, friction record, and unresolved evidence.
-- Updated README run/validation commands and Compose project/service wiring.
-- Recorded zero generic model, application contract, database schema, REST endpoint, connector SDK, or Property Operations implementation changes.
+- Added strict OIDC validation, claim mapping, route RBAC, `GET /v1/whoami`, workspace audit export, trusted approval issuer recording, body limit, and bearer-token support in the Python SDK.
+- Added application identity context and a SQLAlchemy session hook that uses transaction-local `set_config('commitlayer.workspace_id', ...)`.
+- Added Alembic Phase 8 migration `7b6f2e8a91c4`: workspace quotas, forced RLS policies for all 20 tenant tables, runtime/migrator group roles, grants, and default privileges.
+- Added repository context mismatch guards, per-workspace plan-action and open-transaction quotas, and tenant-scoped event/receipt export.
+- Corrected the reviewed open-transaction quota terminal-state filter: `BLOCKED` transactions are excluded, and a PostgreSQL regression proves the quota still counts `READY` work.
+- Bound callback HMACs to timestamp + workspace + raw body; workspace replay now fails.
+- Added `SecretManager`/`SecretReference`/environment implementation and migrated Property credentials to fail closed outside development.
+- Added a fixed-endpoint, fail-closed OPA/AuthZEN adapter proof.
+- Added `deploy/self-hosted` with separate database logins, forced OIDC configuration, explicit worker workspace allowlist, backup/restore scripts, and upgrade runbook.
+- Added Apache-2.0 license, package metadata/entry points/version 0.8.0, contribution/security/support docs, release checklist, threat review, and receipt-signing decision.
+- Added CI, CodeQL, dependency audit, secret scan, SHA-pinned Trivy container scan, deterministic CycloneDX SBOM, reproducible build verification, GitHub OIDC provenance/SBOM attestations, and prerelease workflow.
+- Pinned Trivy Action v0.36.0 to immutable commit `ed142fd0673e97e23eac54620cfb913e5ce36c25` because mutable pre-0.35 tags were compromised in March 2026. Pinned the replacement Gitleaks action to a full commit as well.
 
-### Current implementation status
+### Current implementation and validation status
 
-Focused checks completed:
+All local Phase 8 checks pass:
 
-- Ruff and strict Mypy pass for all Phase 7 files.
-- 9 focused conformance/cross-vertical/architecture tests pass.
-- The PostgreSQL-backed Phase 7 end-to-end test passes.
-- Safe rotation and revocation end `VERIFIED`, with event order proving health verification precedes revoke.
-- Health failure ends `MANUAL_REVIEW` and leaves the old version active.
-- Unknown deployment ends `MANUAL_REVIEW`, leaves restart `PENDING`, and leaves the old version active.
-- All emitted receipts validate and the report records zero generic contract changes.
+- `uv lock --check`, Ruff, formatting, strict Mypy over 152 source files, architecture boundaries, static security gate, and Git whitespace check.
+- 79 host tests passed; 33 database/provider tests skipped as expected without host environment variables.
+- Clean Compose reliability run: 112 tests passed, including the blocked-terminal quota regression, issuer/audience/expiry, RBAC/spoofing, request size, secret canary, OPA fail-closed behavior, callback workspace replay, full forced-RLS table coverage, missing-context denial, cross-workspace selection, and runtime role attribute checks.
+- Phase 1/2 commands, public package import, SDK/connector/LangGraph examples, and Phase 3/4/6/7 durable demos pass.
+- Clean Alembic upgrade passes and `alembic check` reports no drift.
+- Clean self-hosted install passes; both migration/runtime logins report `rolsuper=false`, `rolbypassrls=false`; runtime missing context sees zero workspace rows.
+- Backup to `C:\tmp`, destructive restore into the isolated rehearsal database, migration replay, ownership check, RLS recheck, and service restart all passed. The disposable dump and self-hosted volume were removed afterward.
+- Exact production dependency audit reports no known vulnerabilities.
+- Final CycloneDX SBOM and source/wheel artifacts build. The wheel rebuild is byte-identical at `sha256:aebf84b7278ac563b4262a0085863e46c3425e31b27b63692e9f02d81d290232` and imports successfully outside the source tree. The sdist contains API/worker, public SDKs, adapter, conformance tests, both demos, operations, and security docs.
+- One upstream FastAPI/Starlette TestClient deprecation warning remains unchanged.
 
-Every README validation command passed after the final public-hook wiring: dependency lock; Ruff over 138 files; strict Mypy over 134 source files; 70 host tests with 30 expected database/provider skips; architecture, isolated import, demos, and examples; clean Compose build; 100 live Compose tests; Phase 3/4/6/7 reports; PostgreSQL/provider health; Alembic upgrade and zero schema drift. The existing upstream FastAPI/Starlette deprecation warning is unchanged.
+CI-hosted CodeQL, Gitleaks, and container scan workflows are implemented but were not executed by this local session. A request to run an untrusted third-party scanner container with the entire repository mounted was correctly rejected; do not bypass that safety decision. Execute the checked-in GitHub workflows in the repository's normal CI trust context.
 
 ### Remaining tasks, ordered by priority
 
-1. Review the cross-vertical claim, two-stage revocation gate, manual-review residuals, and zero-change contract ledger.
-2. Obtain explicit user approval before committing (unless separately requested) or starting Phase 8.
-3. Independently validate developer authoring time and design-partner comprehension; these external gaps cannot be self-certified.
-4. Complete the older Phase 0 interview/competitor evidence and Phase 6 two-design-partner evidence backlogs.
+1. Review Phase 8's OIDC/RBAC model, forced-RLS migration/role grants, quotas, callback binding, audit export, self-hosted role topology, backup/restore evidence, connector trust boundary, and receipt-signing deferral.
+2. Run the checked-in GitHub CI/CodeQL/release-candidate jobs in the repository context. Resolve any high/critical result or add an explicit owner, expiry, compensating control, and security acceptance to the risk register.
+3. Obtain independent maintainer, security reviewer, and product-owner approval using `docs/RELEASE_CHECKLIST.md`. This session must not self-approve Phase 8.
+4. If approved, commit only on explicit user request. Do not start Phase 9 without separate authorization and traction evidence.
+5. Complete the older external evidence backlog: Phase 0 interviews/competitive trials and Phase 6 design-partner comprehension. These were deliberately risk-accepted, not silently marked complete.
 
 ### Known bugs, limitations, and technical debt
 
-- IT provider state is deterministic in-memory state and is not durable across process restarts; it does not model concurrent administrators.
-- No real secret manager, deployment system, configuration service, or health endpoint is integrated.
-- Fake secret identifiers are used; no secret material or credential lifecycle is implemented.
-- The health-verification marker is maintained by the bounded demo provider after the durable verifier result. A real connector would use independently durable provider evidence.
-- Failed-health and unknown-deployment scenarios intentionally refuse unsafe compensation, producing visible residual effects and `MANUAL_REVIEW` rather than pretending rollback.
-- Independent-team authoring time and external comprehension are unmeasured.
-- Existing Phase 6 provider/demo limitations, polling-at-scale limitations, and the upstream FastAPI/Starlette deprecation warning remain.
-- Receipts are unsigned and do not prove provider truth or resist replacement of both evidence and digest by a privileged administrator.
+- No external penetration test or hosted CI result is claimed yet.
+- The self-hosted release is single-host Docker Compose with no HA/failover or universal RPO/RTO claim. Backups require operator-provided encrypted/off-host retention.
+- Worker tenant scope is a static `COMMITLAYER_WORKSPACE_IDS` allowlist; adding a workspace requires an explicit configuration change/restart.
+- Development-header auth and synthetic secret defaults are intentionally unsafe for production; production Compose forces OIDC and fail-closed secrets.
+- OIDC supports the narrow RS256 ID/access-token profile only; workload token exchange, SSO/SCIM catalog, refresh flow, and identity-provider UI are not provided.
+- Quotas bound request bytes, actions per plan, and open transactions. Distributed rate limiting is deferred.
+- OPA adapter uses a fixed REST endpoint and AuthZEN-shaped payload but has no bundle distribution/control plane; Python policies remain authoritative.
+- Connectors remain trusted in-process code. There is no arbitrary uploaded-code sandbox, credential broker, or RPC isolation boundary.
+- Receipts are unsigned and do not resist an administrator who rewrites both history and retained digest; they also do not prove provider truth.
+- IT provider state remains deterministic in-memory demo state and does not model concurrent real administrators.
+- Phase 6/7 external developer/design-partner evidence remains incomplete.
+- Upstream FastAPI TestClient emits one deprecation warning.
 
 ### Commands for running and testing
 
-Run Phase 7:
+The authoritative matrix is the **Validate** section of `README.md`; run every command before reporting a later change complete. High-value subsets:
 
 ```powershell
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy packages apps demo scripts tests examples
+uv run pytest
+uv run python scripts/check_architecture.py
+uv run python scripts/security_gate.py
+uv run python scripts/verify_reproducible_build.py
+docker compose -f deploy/compose/compose.yaml run --rm reliability
+docker compose -f deploy/compose/compose.yaml run --rm phase6-demo
 docker compose -f deploy/compose/compose.yaml run --rm phase7-demo
 ```
 
-Focused cross-vertical checks:
-
-```powershell
-uv run pytest tests/conformance tests/contract/cross_vertical
-uv run pytest tests/e2e/it_operations
-uv run python scripts/check_architecture.py
-```
-
-The complete authoritative matrix is in `README.md`; every listed command is mandatory before reporting Phase 7 complete.
+Self-hosted install and recovery commands are in `docs/operations/SELF_HOSTED.md`. Use a real ignored `.env`; `.env.example` is validation-only and contains placeholders.
 
 ### Important files and responsibilities
 
 | File | Responsibility |
 |---|---|
-| `PLAN.md` | Authoritative phase scope, progress, acceptance evidence, and authorization boundary |
+| `PLAN.md` | Authoritative phase scope, acceptance, progress, and authorization boundary |
 | `AGENTS.md` | Package, identity, remediation, phase, and validation rules |
-| `README.md` | Authoritative run and validation commands |
-| `docs/demo/PHASE7_GENERALITY.md` | Phase 7 claim boundary, evidence, contract ledger, friction, and limitations |
-| `demo/it_operations/connector.py` | Fake IT state, manifests, action behavior, reconciliation, compensation, verifier, registry |
-| `demo/it_operations/plans.py` | Safe and unsafe canonical Phase 7 plan fixtures |
-| `demo/it_operations/preflight.py` | IT intent, deterministic policies, visible duplicate-restart revision, change-set composition |
-| `demo/it_operations/scenario.py` | Durable six-scenario runner, verification/compensation/receipt orchestration, report |
-| `apps/it_operations_demo/__main__.py` | Phase 7 CLI composition root |
-| `tests/conformance/test_it_operations_connector.py` | Manifest, idempotency, reconciliation, compensation, verifier conformance |
-| `tests/contract/cross_vertical/test_contract_reuse.py` | Unchanged-contract reuse and two-stage policy proof |
-| `tests/e2e/it_operations/test_phase7_scenarios.py` | PostgreSQL-backed Phase 7 acceptance |
-| `scripts/check_architecture.py` | Generic and cross-vertical import boundary enforcement |
-| `deploy/compose/compose.yaml` | PostgreSQL/provider and Phase 3/4/6/7 validation services |
-| `packages/connector_sdk/contracts.py` | Unchanged public action/connector/compensation/verifier contracts |
-| `packages/application/` | Unchanged generic lifecycle services reused by both verticals |
-| `packages/persistence_postgres/` | Unchanged durable control/effect/evidence/receipt state |
+| `README.md` | Authoritative run and validation matrix |
+| `packages/auth_oidc/` | Strict token validation, claim mapping, development/production identity modes, and route RBAC |
+| `packages/application/identity_context.py` | Trusted context variable shared inward by auth and persistence |
+| `packages/persistence_postgres/tenant.py` | SQLAlchemy transaction-local PostgreSQL tenant setting |
+| `packages/persistence_postgres/migrations/versions/7b6f2e8a91c4_phase_8_tenant_security.py` | Quotas, forced RLS, roles, policies, grants, default privileges |
+| `packages/persistence_postgres/artifacts.py` | Preflight persistence and workspace quota enforcement |
+| `packages/persistence_postgres/audit_export.py` | Workspace-scoped hash-chain/unsigned-receipt export |
+| `packages/secrets/` | Opaque allowlisted secret-manager contract and environment adapter |
+| `packages/policy_opa/` | Fail-closed OPA REST adapter using AuthZEN request/decision shape |
+| `apps/api/app.py` | OIDC/RBAC-composed REST API, identity view, audit export, hardened callback |
+| `apps/worker/__main__.py` | Explicit per-workspace polling under trusted tenant context |
+| `deploy/self-hosted/` | Hardened Compose topology, DB bootstrap roles, backup/restore scripts |
+| `docs/operations/SELF_HOSTED.md` | Install, backup, restore, and forward-upgrade runbook |
+| `docs/security/PHASE8_THREAT_REVIEW.md` | Validated controls, connector decision, accepted-risk register |
+| `docs/security/RECEIPT_SIGNING_DECISION.md` | Evidence-based decision to retain unsigned hash-chain/digest |
+| `docs/RELEASE_CHECKLIST.md` | Human/CI approval gates for the 0.8 candidate |
+| `.github/workflows/` | CI, CodeQL, scans, build, SBOM, provenance, prerelease |
+| `scripts/security_gate.py` | Static release invariants/private-key canary scan |
+| `scripts/generate_sbom.py` | Deterministic CycloneDX inventory from `uv.lock` |
+| `scripts/verify_reproducible_build.py` | Two-build wheel digest equality proof |
+| `tests/security/` | OIDC/RBAC, secret, OPA, quota, context, export, size-limit tests |
+| `tests/migration/test_phase8_rls.py` | Forced-RLS coverage, default deny, tenant selection, no-bypass proof |
 
 ### New-session instructions
 
-Read this current section, then `AGENTS.md`, `PLAN.md` Phase 7, `README.md`, `docs/ARCHITECTURE.md`, `docs/demo/PHASE7_GENERALITY.md`, and ADR-003/004/005/006/007/008/010/011/012/013/014/015. Inspect Git status before editing. Preserve unrelated work. Treat the validation matrix as complete, review the Phase 7 evidence, and stop for explicit approval. Do not start Phase 8 or commit unless the user separately authorizes it.
-
+Read this current section, `AGENTS.md`, Phase 8 in `PLAN.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY_MODEL.md`, the Phase 8 threat/signing/operations docs, and relevant ADR-002/003/005/006/007/010/012/013/015. Inspect Git status before editing and preserve the uncommitted Phase 8 work. Review or validate; do not change architecture, commit, publish a release, mark Phase 8 approved, or start Phase 9 without explicit user direction.
 ---
 ## Historical handoff retained below
 

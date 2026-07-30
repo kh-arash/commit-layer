@@ -1,6 +1,6 @@
 # CommitLayer security and trust model
 
-Status: initial threat model
+Status: Phase 8 self-hosted production controls validated; external penetration test not claimed
 
 Scope: MVP architecture plus explicit production gaps
 
@@ -206,3 +206,17 @@ Even after the MVP:
 - An agent with an ungoverned path can bypass CommitLayer.
 
 These limitations belong in the product UI, receipt coverage statement, and public documentation.
+
+## 12. Phase 8 release control status
+
+The self-hosted 0.8 topology implements strict OIDC claim validation, route RBAC, forced RLS,
+separate non-superuser/non-`BYPASSRLS` runtime and migration logins, transaction-local tenant
+context, workspace quotas, allowlisted secret references, callback workspace binding, and
+workspace-scoped audit export. CI blocks high/critical dependency, filesystem, container,
+secret, and CodeQL findings; release artifacts carry a CycloneDX SBOM and GitHub OIDC-backed
+provenance/SBOM attestations.
+
+Connector code remains privileged reviewed deploy-time code. Arbitrary uploaded connectors are
+unsupported, not weakly sandboxed. Receipt signing remains deferred for the evidence-backed
+reasons in `docs/security/RECEIPT_SIGNING_DECISION.md`. The focused accepted-risk register is
+`docs/security/PHASE8_THREAT_REVIEW.md`.

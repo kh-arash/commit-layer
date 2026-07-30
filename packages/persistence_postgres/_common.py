@@ -17,6 +17,7 @@ from .models import (
     TransactionRow,
     WorkspaceRow,
 )
+from .tenant import current_workspace
 
 
 class PersistenceConflict(ValueError):
@@ -39,6 +40,7 @@ class RepositoryBase:
         self._max_attempts = max_attempts
 
     def _ensure_workspace(self, session: Session, workspace_id: str, now: datetime) -> None:
+        self._assert_workspace_context(workspace_id)
         if not workspace_id:
             raise PersistenceConflict("trusted workspace context is required")
         if session.get(WorkspaceRow, workspace_id) is None:
@@ -56,6 +58,7 @@ class RepositoryBase:
     def _locked_transaction(
         self, session: Session, workspace_id: str, transaction_id: str
     ) -> TransactionRow:
+        self._assert_workspace_context(workspace_id)
         row = session.scalar(
             select(TransactionRow)
             .where(
@@ -71,6 +74,7 @@ class RepositoryBase:
     def _require_transaction(
         self, session: Session, workspace_id: str, transaction_id: str
     ) -> TransactionRow:
+        self._assert_workspace_context(workspace_id)
         row = session.scalar(
             select(TransactionRow).where(
                 TransactionRow.workspace_id == workspace_id,
@@ -80,6 +84,12 @@ class RepositoryBase:
         if row is None:
             raise PersistenceConflict("transaction not found in workspace")
         return row
+
+    @staticmethod
+    def _assert_workspace_context(workspace_id: str) -> None:
+        trusted = current_workspace()
+        if trusted is not None and trusted != workspace_id:
+            raise PersistenceConflict("requested workspace differs from trusted context")
 
     def _append_event(
         self,

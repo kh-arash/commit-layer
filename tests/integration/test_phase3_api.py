@@ -91,7 +91,7 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
     raw = __import__("json").dumps(payload, separators=(",", ":")).encode()
     signature = hmac.new(
         b"phase3-development-secret",
-        timestamp.encode() + b"." + raw,
+        timestamp.encode() + b"." + b"api-workspace" + b"." + raw,
         hashlib.sha256,
     ).hexdigest()
     callback_headers = {
@@ -113,7 +113,7 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
     stale_timestamp = str(time.time() - 301)
     stale_signature = hmac.new(
         b"phase3-development-secret",
-        stale_timestamp.encode() + b"." + raw,
+        stale_timestamp.encode() + b"." + b"api-workspace" + b"." + raw,
         hashlib.sha256,
     ).hexdigest()
     stale = client.post(
@@ -126,8 +126,14 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
         },
         content=raw,
     )
+    workspace_replay = client.post(
+        "/v1/connectors/property_demo/callbacks/effects",
+        headers={**callback_headers, "X-Workspace-ID": "other-workspace"},
+        content=raw,
+    )
     assert invalid_signature.status_code == 401
     assert stale.status_code == 401
+    assert workspace_replay.status_code == 401
 
     first = client.post(
         "/v1/connectors/property_demo/callbacks/effects",
@@ -144,7 +150,7 @@ def test_api_enforces_workspace_version_exact_plan_and_duplicate_callback(
 
     wrong_workspace = client.get(
         "/v1/transactions/api-transaction-1",
-        headers={"X-Workspace-ID": "other-workspace"},
+        headers={"X-Workspace-ID": "other-workspace", "X-Actor-ID": "manager-14"},
     )
     assert wrong_workspace.status_code == 409
 
@@ -246,7 +252,7 @@ def test_api_preflight_observes_non_reset_provider_state_between_transactions(
     assert second.json()["state"] == "BLOCKED"
     change_set = client.get(
         "/v1/transactions/provider-state-transaction-2/change-set",
-        headers={"X-Workspace-ID": "api-workspace"},
+        headers={"X-Workspace-ID": "api-workspace", "X-Actor-ID": "manager-14"},
     ).json()
     assert any(
         finding["message_code"] == "DISPATCH_ALREADY_EXISTS" for finding in change_set["findings"]

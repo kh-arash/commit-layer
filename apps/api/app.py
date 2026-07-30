@@ -17,17 +17,20 @@ from sqlalchemy import text
 
 from demo.property_operations.connector import build_property_connector
 from demo.property_operations.scenario.phase2_demo import run_property_preflight
+from demo.property_operations.security import resolve_property_secret
 from packages.application.compensation import run_compensation_once
 from packages.application.verification import (
     VerificationRequest,
     run_synchronous_verification,
 )
+from packages.auth_oidc import AuthMode, IdentityMiddleware, OidcConfig, OidcValidator
 from packages.core import Approval
 from packages.persistence_postgres import (
     DurableExecutionRepository,
     PersistenceConflict,
     build_engine,
     build_session_factory,
+    trusted_workspace,
 )
 
 WorkspaceHeader = Annotated[str, Header(alias="X-Workspace-ID")]
@@ -69,14 +72,31 @@ class VerificationTriggerRequest(BaseModel):
     mode: str = Field(default="normal", pattern="^(normal|disagreement|stale|read_error)$")
 
 
+def _oidc_validator_from_environment() -> OidcValidator:
+    return OidcValidator(
+        OidcConfig(
+            issuer=os.environ["COMMITLAYER_OIDC_ISSUER"],
+            audience=os.environ["COMMITLAYER_OIDC_AUDIENCE"],
+            jwks_url=os.environ["COMMITLAYER_OIDC_JWKS_URL"],
+        )
+    )
+
+
 def create_app(
     repository: DurableExecutionRepository | None = None,
     *,
     provider_url: str | None = None,
+    auth_mode: AuthMode | None = None,
+    oidc_validator: OidcValidator | None = None,
 ) -> FastAPI:
     engine = build_engine()
     repo = repository or DurableExecutionRepository(build_session_factory(engine))
-    application = FastAPI(title="CommitLayer API", version="0.5.0")
+    application = FastAPI(title="CommitLayer API", version="0.8.0")
+    mode = auth_mode or AuthMode(os.environ.get("COMMITLAYER_AUTH_MODE", "development_headers"))
+    validator = oidc_validator or (
+        _oidc_validator_from_environment() if mode is AuthMode.OIDC else None
+    )
+    application.add_middleware(IdentityMiddleware, mode=mode, validator=validator)
     property_url = provider_url or os.environ.get("PROPERTY_PROVIDER_URL", "http://127.0.0.1:8011")
     property_connector = build_property_connector(property_url, timeout_seconds=2.0)
 
@@ -90,6 +110,20 @@ def create_app(
             connection.execute(text("SELECT 1"))
         return {"status": "ok"}
 
+    @application.get("/v1/whoami", operation_id="getAuthenticatedIdentity")
+    def whoami(request: Request) -> dict[str, Any]:
+        principal = request.state.principal
+        return {
+            "subject": principal.subject,
+            "workspace_id": principal.workspace_id,
+            "roles": sorted(principal.roles),
+            "issuer": principal.issuer,
+        }
+
+    @application.get("/v1/audit-export", operation_id="exportWorkspaceAudit")
+    def audit_export(workspace_id: WorkspaceHeader) -> dict[str, Any]:
+        return repo.audit_export(workspace_id)
+
     @application.post("/v1/transactions", status_code=201, operation_id="createTransaction")
     def create_transaction(
         request: CreateTransactionRequest,
@@ -102,8 +136,6 @@ def create_app(
                 status_code=409,
                 detail="submission idempotency key must equal client_request_id",
             )
-        if actor_id != "manager-14":
-            raise HTTPException(status_code=403, detail="trusted actor is not authorized")
         now = datetime.now(UTC)
         try:
             preflight = run_property_preflight(
@@ -113,6 +145,7 @@ def create_app(
                 observed_at=now,
                 preflight_hook=property_connector.preflight,
                 projection_hook=property_connector.project,
+                trusted_actor_id=actor_id,
             )
         except httpx.HTTPError as error:
             raise HTTPException(
@@ -152,9 +185,10 @@ def create_app(
     def approve_transaction(
         transaction_id: str,
         request: ApprovalRequest,
+        http_request: Request,
         workspace_id: WorkspaceHeader,
         approver_id: ActorHeader,
-        approver_role: Annotated[str, Header(alias="X-Actor-Role")],
+        _approver_role: Annotated[str, Header(alias="X-Actor-Role")],
         idempotency_key: IdempotencyHeader,
         if_match: Annotated[str, Header(alias="If-Match")],
     ) -> dict[str, Any]:
@@ -169,7 +203,12 @@ def create_app(
         binding = repo.approval_binding(workspace_id, transaction_id)
         if binding["state"] != "AWAITING_APPROVAL":
             raise HTTPException(status_code=409, detail="transaction is not awaiting approval")
-        if approver_role not in binding["required_approvals"]:
+        principal_roles = set(http_request.state.principal.roles)
+        required_roles = tuple(str(item) for item in binding["required_approvals"])
+        authorized_role = next((role for role in required_roles if role in principal_roles), None)
+        if authorized_role is None and "admin" in principal_roles and required_roles:
+            authorized_role = required_roles[0]
+        if authorized_role is None:
             raise HTTPException(status_code=403, detail="approval role is insufficient")
         if approver_id == binding["proposer_id"]:
             raise HTTPException(status_code=403, detail="proposer cannot self-approve")
@@ -183,8 +222,8 @@ def create_app(
             policy_bundle_digest=str(binding["policy_bundle_digest"]),
             state_snapshot_digests=tuple(binding["snapshot_digests"]),
             approver_id=approver_id,
-            approver_role=approver_role,
-            issuer="trusted-development-header",
+            approver_role=authorized_role,
+            issuer=str(http_request.state.principal.issuer),
             decision="approved",
             reason=request.reason,
             issued_at=issued_at,
@@ -240,8 +279,6 @@ def create_app(
         idempotency_key: IdempotencyHeader,
         if_match: Annotated[str, Header(alias="If-Match")],
     ) -> dict[str, Any]:
-        if actor_id != "manager-14":
-            raise HTTPException(status_code=403, detail="trusted actor is not authorized")
         now = datetime.now(UTC)
         repo.request_compensation(
             workspace_id=workspace_id,
@@ -286,8 +323,6 @@ def create_app(
         idempotency_key: IdempotencyHeader,
         if_match: Annotated[str, Header(alias="If-Match")],
     ) -> dict[str, Any]:
-        if actor_id != "manager-14":
-            raise HTTPException(status_code=403, detail="trusted actor is not authorized")
         now = datetime.now(UTC)
         verification_request = VerificationRequest(
             workspace_id=workspace_id,
@@ -344,26 +379,29 @@ def create_app(
         now = datetime.now(UTC)
         if abs((now - received_at).total_seconds()) > 300:
             raise HTTPException(status_code=401, detail="stale callback")
-        secret = os.environ.get("PROPERTY_CALLBACK_SECRET", "phase3-development-secret")
+        secret = resolve_property_secret("PROPERTY_CALLBACK_SECRET")
         expected = hmac.new(
-            secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256
+            secret.encode(),
+            timestamp.encode() + b"." + workspace_id.encode() + b"." + raw,
+            hashlib.sha256,
         ).hexdigest()
         if not hmac.compare_digest(signature, expected):
             raise HTTPException(status_code=401, detail="invalid callback signature")
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise HTTPException(status_code=400, detail="callback body must be an object")
-        inserted = repo.record_callback(
-            workspace_id=workspace_id,
-            connector_name="property_demo",
-            provider_event_id=provider_event_id,
-            transaction_id=str(payload["transaction_id"]),
-            action_id=str(payload["action_id"]),
-            idempotency_key=str(payload["idempotency_key"]),
-            payload=payload,
-            signature_valid=True,
-            received_at=now,
-        )
+        with trusted_workspace(workspace_id):
+            inserted = repo.record_callback(
+                workspace_id=workspace_id,
+                connector_name="property_demo",
+                provider_event_id=provider_event_id,
+                transaction_id=str(payload["transaction_id"]),
+                action_id=str(payload["action_id"]),
+                idempotency_key=str(payload["idempotency_key"]),
+                payload=payload,
+                signature_valid=True,
+                received_at=now,
+            )
         return {"accepted": inserted, "duplicate": not inserted}
 
     return application

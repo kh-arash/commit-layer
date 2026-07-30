@@ -8,6 +8,7 @@ from .repository import (
     PersistenceConflict,
     StaleVersion,
 )
+from .tenant import current_workspace, trusted_workspace
 
 __all__ = [
     "Base",
@@ -18,4 +19,6 @@ __all__ = [
     "build_engine",
     "build_session_factory",
     "database_url",
+    "current_workspace",
+    "trusted_workspace",
 ]

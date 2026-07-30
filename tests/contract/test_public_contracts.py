@@ -124,6 +124,8 @@ def test_openapi_operation_ids_and_resource_paths_are_stable() -> None:
     schema = create_app(repository, provider_url="http://provider.invalid").openapi()
     expected = {
         ("/health", "get"): "health",
+        ("/v1/whoami", "get"): "getAuthenticatedIdentity",
+        ("/v1/audit-export", "get"): "exportWorkspaceAudit",
         ("/v1/transactions", "post"): "createTransaction",
         ("/v1/transactions/{transaction_id}", "get"): "getTransaction",
         ("/v1/transactions/{transaction_id}/change-set", "get"): "getTransactionChangeSet",
@@ -137,7 +139,7 @@ def test_openapi_operation_ids_and_resource_paths_are_stable() -> None:
             "receivePropertyEffectCallback"
         ),
     }
-    assert schema["info"]["version"] == "0.5.0"
+    assert schema["info"]["version"] == "0.8.0"
     for (path, method), operation_id in expected.items():
         assert schema["paths"][path][method]["operationId"] == operation_id
 
@@ -183,3 +185,34 @@ def test_async_python_client_pins_context_version_and_plan_digest() -> None:
     assert requests[1].headers["If-Match"] == "1"
     assert requests[1].headers["Idempotency-Key"] == "commit-sdk"
     assert requests[1].content.find(b'"expected_plan_digest":"sha256:plan"') >= 0
+
+
+def test_python_client_uses_oidc_without_development_identity_headers() -> None:
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "transaction_id": "txn-oidc",
+                "workspace_id": "from-token",
+                "state": "READY",
+                "version": 1,
+                "plan_digest": "sha256:plan",
+                "change_set_digest": "sha256:change",
+            },
+        )
+
+    async def exercise() -> None:
+        async with CommitLayerClient(
+            "http://commitlayer.test",
+            access_token="signed-oidc-token",
+            transport=httpx.MockTransport(respond),
+        ) as client:
+            await client.transactions.get("txn-oidc")
+
+    asyncio.run(exercise())
+    assert requests[0].headers["Authorization"] == "Bearer signed-oidc-token"
+    assert "X-Workspace-ID" not in requests[0].headers
+    assert "X-Actor-ID" not in requests[0].headers

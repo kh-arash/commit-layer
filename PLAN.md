@@ -991,7 +991,7 @@ docs/demo/
 
 ## Phase 7 — Second-vertical proof of generality
 
-Status: [~] implemented — automated cross-vertical review passed; awaiting user approval
+Status: [x] approved on 2026-07-30
 
 ### Goal
 
@@ -1106,7 +1106,19 @@ tests/contract/cross_vertical/
 
 ## Phase 8 — Security hardening and open-source release
 
-Status: [ ] not approved
+Status: [~] approved on 2026-07-30; implementation complete and awaiting reviewer approval
+
+### Progress (2026-07-30)
+
+- Implemented strict RS256 OIDC validation, trusted claim-to-context mapping, viewer/operator/approver/auditor RBAC, OIDC-capable Python SDK authentication, minimal `whoami`, and workspace-scoped audit export.
+- Added transaction-local PostgreSQL workspace context, forced RLS across every tenant table, separate non-superuser/non-`BYPASSRLS` runtime and migration roles, callback workspace binding, request/action/open-transaction quotas, and negative isolation tests.
+- Added allowlisted secret references and removed production credential fallbacks; added a fail-closed OPA REST proof using the AuthZEN request shape without replacing authoritative deterministic Python business policy.
+- Added a clean self-hosted Compose topology, backup/restore/upgrade runbooks and scripts, Apache-2.0 packaging, contribution/security/compatibility policies, pinned security CI, CodeQL, dependency/secret/container gates, deterministic CycloneDX SBOM generation, GitHub OIDC-backed release attestations, and reproducible wheel verification.
+- Recorded the ADR-012 decision to defer Ed25519 and offline receipt verification: no customer, compliance, external-verifier, or privileged-database threat trigger has been validated. Audit export and receipts remain explicitly hash-linked and unsigned.
+- Connector isolation remains an honest boundary: only reviewed bundled deploy-time connectors are supported in-process. Arbitrary customer-uploaded connector/policy code and a claimed sandbox remain unsupported.
+- Reviewer remediation replaced the nonexistent `FAILED` open-quota exemption with terminal `BLOCKED`; a PostgreSQL regression proves blocked transactions do not consume quota while ready transactions still do.
+- Final local validation passed: lock, Ruff, formatting, strict Mypy over 152 source files, architecture/security gates, 79 host tests with 33 expected environment skips, 112 PostgreSQL/provider tests, Phase 1/2/3/4/6/7 demos/examples, OIDC/RBAC/RLS/quota/secret/OPA/callback/export checks, clean Alembic upgrade with zero drift, clean self-host install, runtime-role/missing-context proof, backup/restore/upgrade rehearsal, dependency audit with no known vulnerability, final SBOM/release build, isolated artifact import, and byte-identical wheel rebuild (`sha256:aebf84b7278ac563b4262a0085863e46c3425e31b27b63692e9f02d81d290232`).
+- CI-hosted CodeQL, Gitleaks, and container scan execution plus independent maintainer/security/product approval remain release-candidate gates; their workflows are implemented but this local session does not self-certify external CI or human review.
 
 ### Goal
 

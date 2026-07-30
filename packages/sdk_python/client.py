@@ -15,17 +15,20 @@ class CommitLayerClient:
         self,
         base_url: str,
         *,
-        workspace_id: str,
-        actor_id: str,
+        workspace_id: str | None = None,
+        actor_id: str | None = None,
+        access_token: str | None = None,
         actor_role: str | None = None,
         timeout_seconds: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        if not workspace_id or not actor_id:
-            raise ValueError("trusted workspace and actor context are required")
+        header_identity = bool(workspace_id and actor_id)
+        if bool(access_token) == header_identity:
+            raise ValueError("provide an OIDC access token or development workspace/actor headers")
         self.workspace_id = workspace_id
         self.actor_id = actor_id
         self.actor_role = actor_role
+        self._access_token = access_token
         self._http = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             timeout=timeout_seconds,
@@ -51,12 +54,15 @@ class CommitLayerClient:
         expected_version: int | None = None,
         body: Mapping[str, Any] | None = None,
     ) -> Any:
-        headers = {
-            "X-Workspace-ID": self.workspace_id,
-            "X-Actor-ID": self.actor_id,
-        }
-        if self.actor_role is not None:
-            headers["X-Actor-Role"] = self.actor_role
+        headers: dict[str, str] = {}
+        if self._access_token is not None:
+            headers["Authorization"] = f"Bearer {self._access_token}"
+        else:
+            assert self.workspace_id is not None and self.actor_id is not None
+            headers["X-Workspace-ID"] = self.workspace_id
+            headers["X-Actor-ID"] = self.actor_id
+            if self.actor_role is not None:
+                headers["X-Actor-Role"] = self.actor_role
         if idempotency_key is not None:
             headers["Idempotency-Key"] = idempotency_key
         if expected_version is not None:
