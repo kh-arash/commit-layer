@@ -1,7 +1,8 @@
 # Development and review
 
-Use Python 3.12+, `uv`, PostgreSQL 17, and Docker Compose. Run `uv sync --frozen`, then the
-complete validation matrix in `README.md`.
+Use Python 3.12 or 3.13, `uv`, PostgreSQL 17, and Docker Compose. Run the common validation
+commands under `README.md` **Development**, then every applicable release, security, database,
+and container check in `docs/RELEASE_CHECKLIST.md`.
 
 Pull requests should be small, typed, formatted, and accompanied by tests. Contract changes
 need compatibility notes. Migration changes need upgrade and restore evidence. Security

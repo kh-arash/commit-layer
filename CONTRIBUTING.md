@@ -13,7 +13,8 @@ Before opening a pull request:
    submitted plan revisions.
 4. Add tests for workspace isolation, idempotency, ambiguity, and fail-closed behavior when
    those boundaries are touched.
-5. Run every command under `README.md` **Validate**.
+5. Run the common checks under `README.md` **Development** and every applicable check in
+   `docs/RELEASE_CHECKLIST.md`.
 
 Contributions are licensed under Apache-2.0. See
 `docs/contributing/DEVELOPMENT.md` for the local workflow and review expectations.
