@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.31.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -11,13 +11,13 @@ license = { file = "LICENSE" }
 authors = [{ name = "CommitLayer contributors" }]
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "alembic>=1.18.5",
-    "fastapi>=0.140.9",
+    "alembic>=1.19.1",
+    "fastapi>=0.141.1",
     "httpx>=0.28.1",
     "PyJWT[crypto]>=2.13,<3",
     "psycopg[binary]>=3.3.4",
     "sqlalchemy>=2.0.51",
-    "uvicorn>=0.51.0",
+    "uvicorn>=0.52.1",
 ]
 
 [project.optional-dependencies]
@@ -27,7 +27,7 @@ langgraph = ["langgraph>=1.2.9,<2"]
 dev = [
   "mypy>=1.15",
   "pytest>=8.3",
-  "ruff>=0.11",
+  "ruff>=0.16.2",
 ]
 
 [tool.hatch.build.targets.wheel]
